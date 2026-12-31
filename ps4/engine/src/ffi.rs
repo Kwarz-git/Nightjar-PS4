@@ -77,6 +77,12 @@ pub unsafe extern "C" fn nj_connect(
     error_capacity: usize,
 ) -> *mut NjStream {
     let (config, callbacks) = unsafe { (&*config, *callbacks) };
+    // A panic ends the app at once; say why in the log first.
+    std::panic::set_hook(Box::new(move |panic| {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("?");
+        callbacks.log(&format!("The engine stopped in thread {name}: {panic}"));
+    }));
     let settings = unsafe {
         Settings {
             address: string(config.address),

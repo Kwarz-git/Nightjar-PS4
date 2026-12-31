@@ -51,9 +51,12 @@ SECTIONS
 		*(.dynamic);
 	}
 
-	.tls : {
+	/* The loader rounds this block's size up before it places it, so the size has to be a
+	   multiple already: otherwise every thread-local variable is read a few bytes off. */
+	.tls : ALIGN(32) {
 		*(.tdata .tdata.*)
 		*(.tbss .tbss.*)
+		. = ALIGN(32);
 	}
 
 	# Align .got to 0x4000 if .data.rel.ro doesn't exist

@@ -4,7 +4,7 @@ TOOLS     := $(TOOLCHAIN)/bin/linux
 # PkgTool is a .NET program; this spares it the system's ICU library.
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 TITLE      := Nightjar
-VERSION    := 0.08
+VERSION    := 0.09
 TITLE_ID   := NJAR00001
 CONTENT_ID := IV0000-NJAR00001_00-NIGHTJARPS400000
 
@@ -36,7 +36,7 @@ $(OUT)/%.o: %.c app.h ../engine/include/nightjar_ps4.h Makefile
 	@mkdir -p $(OUT)
 	clang $(CFLAGS) -c -o $@ $<
 
-$(OUT)/nightjar.elf: $(OBJS) $(ENGINE) link.x
+$(OUT)/nightjar.elf: link.x $(OBJS) $(ENGINE) link.x
 	ld.lld $(LDFLAGS) $(TOOLCHAIN)/lib/crt1.o $(OBJS) $(LIBS) -o $@
 
 # The package tools take paths relative to the folder they pack.
