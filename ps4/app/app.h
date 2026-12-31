@@ -14,6 +14,7 @@ int audio_open(int sample_rate, int channels, int streams, int coupled, const ui
                int samples_per_frame);
 void audio_play(const uint8_t *data, size_t length);
 int pad_open(void);
+void diagnose_network(const char *host);
 
 typedef struct PadState {
     uint32_t buttons; // moonlight-common-c's bits

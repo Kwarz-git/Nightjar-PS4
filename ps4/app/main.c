@@ -106,6 +106,7 @@ static void stream(void) {
     };
     const NjConfig config = {host, DATA, "Desktop", WIDTH, HEIGHT, FPS, BITRATE_KBPS};
     notify("Nightjar: connecting to %s", host);
+    diagnose_network(host);
     NjStream *connection = nj_connect(&config, &callbacks, error, sizeof error);
     if (!connection) {
         notify("Nightjar: %s", error);
