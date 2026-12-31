@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -82,6 +83,74 @@ int __wrap_getaddrinfo(const char *host, const char *service, const struct addri
 // close-on-exec means nothing here; non-blocking mode is set by the engine separately.
 #define NEWER_SOCKET_FLAGS (0x10000000 | 0x20000000)
 
+// Copies of descriptors, made by the app. A copy is a number from COPY_BASE up, which every
+// wrapper turns back into the descriptor it stands for; that one is closed only when it and all
+// its copies have been. The numbers stay below select()'s limit and above any real descriptor.
+#define COPY_BASE 768
+#define COPY_COUNT 256
+
+static int copy_of[COPY_COUNT];  // the descriptor plus one; 0 for a free number
+static int copies[COPY_BASE];    // live copies of a descriptor
+static char left_open[COPY_BASE]; // its own number was closed while copies lived
+static char copy_lock;
+
+static void lock(void) {
+    while (__atomic_test_and_set(&copy_lock, __ATOMIC_ACQUIRE))
+        sched_yield();
+}
+
+static void unlock(void) { __atomic_clear(&copy_lock, __ATOMIC_RELEASE); }
+
+int real_fd(int file) {
+    if (file >= COPY_BASE && file < COPY_BASE + COPY_COUNT) {
+        int of = __atomic_load_n(&copy_of[file - COPY_BASE], __ATOMIC_ACQUIRE);
+        if (of != 0)
+            return of - 1;
+    }
+    return file;
+}
+
+int copy_fd(int file) {
+    file = real_fd(file);
+    if (file < 0 || file >= COPY_BASE) {
+        errno = EBADF;
+        return -1;
+    }
+    int copy = -1;
+    lock();
+    for (int i = 0; i < COPY_COUNT && copy < 0; i++) {
+        if (copy_of[i] == 0) {
+            __atomic_store_n(&copy_of[i], file + 1, __ATOMIC_RELEASE);
+            copies[file]++;
+            copy = COPY_BASE + i;
+        }
+    }
+    unlock();
+    if (copy < 0)
+        errno = EMFILE;
+    return copy;
+}
+
+int __real_close(int);
+int close_fd(int file) {
+    int closing = file;
+    lock();
+    if (file >= COPY_BASE && file < COPY_BASE + COPY_COUNT && copy_of[file - COPY_BASE] != 0) {
+        int of = copy_of[file - COPY_BASE] - 1;
+        __atomic_store_n(&copy_of[file - COPY_BASE], 0, __ATOMIC_RELEASE);
+        closing = -1;
+        if (--copies[of] == 0 && left_open[of]) {
+            left_open[of] = 0;
+            closing = of;
+        }
+    } else if (file >= 0 && file < COPY_BASE && copies[file] > 0) {
+        left_open[file] = 1;
+        closing = -1;
+    }
+    unlock();
+    return closing < 0 ? 0 : __real_close(closing);
+}
+
 // Which sockets were made non-blocking the console's way (see set_nonblocking).
 static uint8_t nonblocking[4096 / 8];
 
@@ -123,17 +192,17 @@ int __wrap_fcntl(int file, int command, ...) {
     va_start(arguments, command);
     long value = va_arg(arguments, long);
     va_end(arguments);
+    file = real_fd(file);
 
     int code = __real_fcntl(file, command, value);
-    // A console's fcntl does not copy a socket either way ("invalid argument"): use dup, or
-    // dup2 onto a number nothing else gets to.
+    // A console does not copy a socket at all: its fcntl answers "invalid argument", and dup
+    // and dup2 "operation not permitted". The copy is then made here (see copy_fd).
     if ((command == F_DUPFD || command == FREEBSD_F_DUPFD_CLOEXEC) && code < 0) {
-        static int spare = 800;
         code = dup(file);
-        if (code < 0)
-            code = dup2(file, __atomic_fetch_add(&spare, 1, __ATOMIC_RELAXED));
         if (code >= 0 && file >= 0 && file < 4096)
             remember(code, nonblocking[file / 8] & (1 << (file % 8)));
+        if (code < 0)
+            code = copy_fd(file);
         if (tracing || code < 0)
             report("copy of socket", file, command, code);
         return code;
@@ -165,6 +234,7 @@ int __wrap_ioctl(int file, unsigned long request, ...) {
     va_start(arguments, request);
     void *value = va_arg(arguments, void *);
     va_end(arguments);
+    file = real_fd(file);
 
     if (request == 0x8004667eul /* FIONBIO */ && set_nonblocking(file, *(int *)value != 0) == 0)
         return 0;
@@ -268,5 +338,5 @@ int __wrap_lstat(const char *path, struct engine_stat *result) {
 
 int __wrap_fstat(int file, struct engine_stat *result) {
     struct console_stat console;
-    return convert_stat(__real_fstat(file, &console), &console, result);
+    return convert_stat(__real_fstat(real_fd(file), &console), &console, result);
 }

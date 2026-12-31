@@ -4,7 +4,7 @@ TOOLS     := $(TOOLCHAIN)/bin/linux
 # PkgTool is a .NET program; this spares it the system's ICU library.
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 TITLE      := Nightjar
-VERSION    := 0.07
+VERSION    := 0.08
 TITLE_ID   := NJAR00001
 CONTENT_ID := IV0000-NJAR00001_00-NIGHTJARPS400000
 
@@ -21,7 +21,7 @@ LDFLAGS := -m elf_x86_64 -pie --script link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib 
            --wrap=getsockname --wrap=getpeername --wrap=shutdown --wrap=select --wrap=send --wrap=recv \
            --wrap=sendto --wrap=recvfrom --wrap=sendmsg --wrap=recvmsg --wrap=pthread_create \
            --wrap=pthread_attr_setstacksize --wrap=read --wrap=write \
-           --wrap=writev --wrap=close --wrap=sysctl --wrap=clock_nanosleep
+           --wrap=writev --wrap=close --wrap=sysctl --wrap=clock_nanosleep --wrap=listen
 # libkernel comes before the C library so that system calls are the console's own.
 LIBS := $(ENGINE) -lavcodec -lswscale -lavutil -lopus -lkernel -lc -lunwind -lclang_rt.builtins-x86_64 \
         -lSceNet -lSceVideoOut -lSceAudioOut -lScePad -lSceUserService -lSceSystemService

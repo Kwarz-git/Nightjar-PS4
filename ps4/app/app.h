@@ -27,3 +27,8 @@ typedef struct PadState {
 } PadState;
 
 int pad_read(PadState *state);
+
+// Descriptor copies (platform.c).
+int real_fd(int file); // the descriptor a copy stands for
+int copy_fd(int file);
+int close_fd(int file);

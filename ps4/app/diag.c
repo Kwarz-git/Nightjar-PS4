@@ -45,21 +45,25 @@ void report(const char *what, long first, long second, int code) {
 
 int __real_connect(int, const struct sockaddr *, socklen_t);
 int __wrap_connect(int s, const struct sockaddr *address, socklen_t length) {
+    s = real_fd(s);
     CHECK(__real_connect(s, address, length), "connect", s, address->sa_family);
 }
 
 int __real_bind(int, const struct sockaddr *, socklen_t);
 int __wrap_bind(int s, const struct sockaddr *address, socklen_t length) {
+    s = real_fd(s);
     CHECK(__real_bind(s, address, length), "bind", s, address->sa_family);
 }
 
 int __real_setsockopt(int, int, int, const void *, socklen_t);
 int __wrap_setsockopt(int s, int level, int name, const void *value, socklen_t length) {
+    s = real_fd(s);
     CHECK(__real_setsockopt(s, level, name, value, length), "setsockopt", level, name);
 }
 
 int __real_getsockopt(int, int, int, void *, socklen_t *);
 int __wrap_getsockopt(int s, int level, int name, void *value, socklen_t *length) {
+    s = real_fd(s);
     int code = __real_getsockopt(s, level, name, value, length);
     if (tracing || code < 0)
         report("getsockopt", name, value && code == 0 ? *(int *)value : 0, code);
@@ -68,7 +72,21 @@ int __wrap_getsockopt(int s, int level, int name, void *value, socklen_t *length
 
 int __real_poll(struct pollfd *, nfds_t, int);
 int __wrap_poll(struct pollfd *list, nfds_t count, int milliseconds) {
-    CHECK(__real_poll(list, count, milliseconds), "poll", (long)count, milliseconds);
+    struct pollfd real[64];
+    if (count > 64) {
+        errno = EINVAL;
+        return -1;
+    }
+    for (nfds_t i = 0; i < count; i++) {
+        real[i] = list[i];
+        real[i].fd = real_fd(list[i].fd);
+    }
+    int code = __real_poll(real, count, milliseconds);
+    for (nfds_t i = 0; i < count; i++)
+        list[i].revents = real[i].revents;
+    if (tracing || (code < 0 && errno != 36 && errno != 35))
+        report("poll", (long)count, milliseconds, code);
+    return code;
 }
 
 int __real_open(const char *, int, ...);
@@ -85,16 +103,19 @@ int __wrap_open(const char *path, int flags, ...) {
 
 int __real_getsockname(int, struct sockaddr *, socklen_t *);
 int __wrap_getsockname(int s, struct sockaddr *address, socklen_t *length) {
+    s = real_fd(s);
     CHECK(__real_getsockname(s, address, length), "getsockname", s, 0);
 }
 
 int __real_getpeername(int, struct sockaddr *, socklen_t *);
 int __wrap_getpeername(int s, struct sockaddr *address, socklen_t *length) {
+    s = real_fd(s);
     CHECK(__real_getpeername(s, address, length), "getpeername", s, 0);
 }
 
 int __real_shutdown(int, int);
 int __wrap_shutdown(int s, int how) {
+    s = real_fd(s);
     CHECK(__real_shutdown(s, how), "shutdown", s, how);
 }
 
@@ -106,6 +127,7 @@ int __wrap_select(int count, fd_set *read, fd_set *write, fd_set *failed, struct
 #define TRANSFER(name, parameters, arguments, first, second) \
     ssize_t __real_##name parameters;                        \
     ssize_t __wrap_##name parameters {                       \
+        s = real_fd(s);                                      \
         ssize_t count = __real_##name arguments;             \
         if (tracing || (count < 0 && errno != 35 && errno != 36)) \
             report(#name, first, second, (int)count);        \
@@ -125,9 +147,13 @@ TRANSFER(read, (int s, void *data, size_t length), (s, data, length), s, (long)l
 TRANSFER(write, (int s, const void *data, size_t length), (s, data, length), s, (long)length)
 TRANSFER(writev, (int s, const struct iovec *parts, int parts_count), (s, parts, parts_count), s, parts_count)
 
-int __real_close(int);
 int __wrap_close(int s) {
-    CHECK(__real_close(s), "close", s, 0);
+    CHECK(close_fd(s), "close", s, 0);
+}
+
+int __real_listen(int, int);
+int __wrap_listen(int s, int backlog) {
+    CHECK(__real_listen(real_fd(s), backlog), "listen", s, backlog);
 }
 
 int __real_sysctl(const int *, unsigned int, void *, size_t *, const void *, size_t);
@@ -223,8 +249,11 @@ void diagnose_network(const char *host) {
         STEP("receive on the copy", recv(copy, &byte, 1, 0));
         close(copy);
     }
-    STEP("dup2", copy = dup2(s, 700));
-    if (copy >= 0)
+    STEP("copy", copy = fcntl(s, F_DUPFD, 0));
+    if (copy >= 0) {
+        STEP("receive on the app's copy", recv(copy, &byte, 1, 0));
         close(copy);
+        STEP("receive after closing it", recv(s, &byte, 1, 0));
+    }
     close(s);
 }
