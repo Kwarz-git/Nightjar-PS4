@@ -36,7 +36,7 @@ $(OUT)/%.o: %.c app.h ../engine/include/nightjar_ps4.h Makefile
 	@mkdir -p $(OUT)
 	clang $(CFLAGS) -c -o $@ $<
 
-$(OUT)/nightjar.elf: link.x $(OBJS) $(ENGINE) link.x
+$(OUT)/nightjar.elf: $(OBJS) $(ENGINE) link.x
 	ld.lld $(LDFLAGS) $(TOOLCHAIN)/lib/crt1.o $(OBJS) $(LIBS) -o $@
 
 # The package tools take paths relative to the folder they pack.
