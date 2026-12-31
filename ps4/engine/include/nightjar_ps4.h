@@ -30,6 +30,8 @@ typedef struct NjCallbacks {
     // One Opus packet; data is NULL for a lost one.
     void (*audio_packet)(void *user, const uint8_t *data, size_t length);
     void (*terminated)(void *user, int error);
+    // The PC has answered.
+    void (*found)(void *user);
 } NjCallbacks;
 
 // Pairs if needed, starts the app and the stream. Blocks. NULL on failure, with the reason in error.

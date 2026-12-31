@@ -29,6 +29,7 @@ pub struct Callbacks {
         extern "C" fn(*mut c_void, c_int, c_int, c_int, c_int, *const u8, c_int) -> c_int,
     pub audio_packet: extern "C" fn(*mut c_void, *const u8, usize),
     pub terminated: extern "C" fn(*mut c_void, c_int),
+    pub found: extern "C" fn(*mut c_void),
 }
 
 // SAFETY: the header requires callbacks, and their `user` pointer, to work from any thread.

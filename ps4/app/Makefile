@@ -4,7 +4,7 @@ TOOLS     := $(TOOLCHAIN)/bin/linux
 # PkgTool is a .NET program; this spares it the system's ICU library.
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 TITLE      := Nightjar
-VERSION    := 0.04
+VERSION    := 0.06
 TITLE_ID   := NJAR00001
 CONTENT_ID := IV0000-NJAR00001_00-NIGHTJARPS400000
 
@@ -12,7 +12,7 @@ OUT    := ../build/app
 ENGINE ?= ../engine/target/x86_64-unknown-freebsd/release/libnightjar_ps4.a
 DEPS   := ../deps
 
-CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -march=btver2 -O2 -Wall \
+CFLAGS := -DVERSION=\"$(VERSION)\" --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -march=btver2 -O2 -Wall \
           -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -I../engine/include -I$(DEPS)/include
 LDFLAGS := -m elf_x86_64 -pie --script link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib -L$(DEPS)/lib \
            --wrap=getaddrinfo --wrap=socket --wrap=socketpair --wrap=_umtx_op \
@@ -20,7 +20,8 @@ LDFLAGS := -m elf_x86_64 -pie --script link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib 
            --wrap=connect --wrap=bind --wrap=setsockopt --wrap=getsockopt --wrap=poll --wrap=fcntl --wrap=ioctl --wrap=open \
            --wrap=getsockname --wrap=getpeername --wrap=shutdown --wrap=select --wrap=send --wrap=recv \
            --wrap=sendto --wrap=recvfrom --wrap=sendmsg --wrap=recvmsg --wrap=pthread_create \
-           --wrap=pthread_attr_setstacksize
+           --wrap=pthread_attr_setstacksize --wrap=read --wrap=write \
+           --wrap=writev --wrap=close --wrap=sysctl --wrap=clock_nanosleep
 # libkernel comes before the C library so that system calls are the console's own.
 LIBS := $(ENGINE) -lavcodec -lswscale -lavutil -lopus -lkernel -lc -lunwind -lclang_rt.builtins-x86_64 \
         -lSceNet -lSceVideoOut -lSceAudioOut -lScePad -lSceUserService -lSceSystemService
@@ -31,7 +32,7 @@ FILES := eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/about/right.sprx 
 
 all: $(OUT)/$(CONTENT_ID).pkg
 
-$(OUT)/%.o: %.c app.h ../engine/include/nightjar_ps4.h
+$(OUT)/%.o: %.c app.h ../engine/include/nightjar_ps4.h Makefile
 	@mkdir -p $(OUT)
 	clang $(CFLAGS) -c -o $@ $<
 

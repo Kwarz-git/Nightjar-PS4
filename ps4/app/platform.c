@@ -98,6 +98,8 @@ int __real_socket(int, int, int);
 int __wrap_socket(int domain, int type, int protocol) {
     int file = __real_socket(domain, type & ~NEWER_SOCKET_FLAGS, protocol);
     remember(file, 0);
+    if (tracing || file < 0)
+        report("socket", domain, type, file);
     return file;
 }
 
@@ -112,6 +114,9 @@ static int set_nonblocking(int file, int on) {
     return 0;
 }
 
+// FreeBSD's number, which Rust passes. The toolchain's F_DUPFD_CLOEXEC is Linux's (1030).
+#define FREEBSD_F_DUPFD_CLOEXEC 17
+
 int __real_fcntl(int, int, ...);
 int __wrap_fcntl(int file, int command, ...) {
     va_list arguments;
@@ -121,15 +126,18 @@ int __wrap_fcntl(int file, int command, ...) {
 
     int code = __real_fcntl(file, command, value);
     // F_DUPFD_CLOEXEC is newer than the console's kernel; Rust copies sockets with it.
-    if (command == F_DUPFD_CLOEXEC && code < 0 && errno == EINVAL) {
+    if (command == FREEBSD_F_DUPFD_CLOEXEC && code < 0 && errno == EINVAL) {
         code = __real_fcntl(file, F_DUPFD, value);
         if (code >= 0 && file >= 0 && file < 4096)
             remember(code, nonblocking[file / 8] & (1 << (file % 8)));
+        report("fcntl F_DUPFD", file, value, code);
         return code;
     }
     if (command == F_GETFL && code >= 0 && file >= 0 && file < 4096 &&
         (nonblocking[file / 8] & (1 << (file % 8))))
         code |= O_NONBLOCK;
+    if (tracing)
+        report("fcntl", command, value, code);
     if (command == F_SETFL) {
         // The option is what counts when fcntl is refused, and must follow it otherwise.
         int saved = errno;
@@ -176,8 +184,12 @@ int __wrap__umtx_op(void *object, int operation, unsigned long value, void *size
     enum { WAIT_UINT_PRIVATE = 15, ABSTIME = 1 };
     const struct umtx_time *deadline = time;
     if (operation != WAIT_UINT_PRIVATE || deadline == 0 || (uintptr_t)size != sizeof *deadline ||
-        !(deadline->flags & ABSTIME))
-        return __real__umtx_op(object, operation, value, size, time);
+        !(deadline->flags & ABSTIME)) {
+        int code = __real__umtx_op(object, operation, value, size, time);
+        if (code < 0 && errno != ETIMEDOUT && errno != EINTR)
+            report("_umtx_op", operation, (long)(uintptr_t)size, code);
+        return code;
+    }
 
     struct timespec now, left;
     clock_gettime((clockid_t)deadline->clock, &now);

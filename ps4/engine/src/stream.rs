@@ -119,7 +119,10 @@ pub fn connect(settings: &Settings, callbacks: Callbacks) -> Result<Session, Str
     }
 
     callbacks.log("Looking for the PC");
-    let mut info = client.server_info(true).map_err(text)?;
+    let mut info = client
+        .server_info(true)
+        .map_err(|error| format!("serverinfo: {error} ({error:?})"))?;
+    (callbacks.found)(callbacks.user);
     if !info.paired {
         let pin = four_digit_pin()?;
         let shown = CString::new(pin.as_str()).map_err(text)?;

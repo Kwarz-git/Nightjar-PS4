@@ -84,6 +84,8 @@ static int read_host(char *host, int capacity) {
     return host[0] ? 0 : -1;
 }
 
+static void on_found(void *user) { tracing = 0; }
+
 static void stream(void) {
     char host[128], error[256] = "";
     if (read_host(host, sizeof host) != 0) {
@@ -103,11 +105,14 @@ static void stream(void) {
         .audio_setup = on_audio_setup,
         .audio_packet = on_audio_packet,
         .terminated = on_terminated,
+        .found = on_found,
     };
     const NjConfig config = {host, DATA, "Desktop", WIDTH, HEIGHT, FPS, BITRATE_KBPS};
-    notify("Nightjar: connecting to %s", host);
+    notify("Nightjar " VERSION ": connecting to %s", host);
     diagnose_network(host);
+    tracing = 1;
     NjStream *connection = nj_connect(&config, &callbacks, error, sizeof error);
+    tracing = 0;
     if (!connection) {
         notify("Nightjar: %s", error);
         return;
