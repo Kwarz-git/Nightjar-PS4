@@ -15,6 +15,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "app.h"
+
 int sysctl(const int *name, unsigned int length, void *old, size_t *old_length, const void *value, size_t value_length);
 int scePthreadRename(pthread_t thread, const char *name);
 
@@ -118,6 +120,13 @@ int __wrap_fcntl(int file, int command, ...) {
     va_end(arguments);
 
     int code = __real_fcntl(file, command, value);
+    // F_DUPFD_CLOEXEC is newer than the console's kernel; Rust copies sockets with it.
+    if (command == F_DUPFD_CLOEXEC && code < 0 && errno == EINVAL) {
+        code = __real_fcntl(file, F_DUPFD, value);
+        if (code >= 0 && file >= 0 && file < 4096)
+            remember(code, nonblocking[file / 8] & (1 << (file % 8)));
+        return code;
+    }
     if (command == F_GETFL && code >= 0 && file >= 0 && file < 4096 &&
         (nonblocking[file / 8] & (1 << (file % 8))))
         code |= O_NONBLOCK;
@@ -131,6 +140,8 @@ int __wrap_fcntl(int file, int command, ...) {
             return set_nonblocking(file, 0);
         errno = saved;
     }
+    if (code < 0)
+        report("fcntl", command, value, code);
     return code;
 }
 

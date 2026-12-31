@@ -15,6 +15,8 @@ int audio_open(int sample_rate, int channels, int streams, int coupled, const ui
 void audio_play(const uint8_t *data, size_t length);
 int pad_open(void);
 void diagnose_network(const char *host);
+// Logs a failed system call, keeping errno.
+void report(const char *what, long first, long second, int code);
 
 typedef struct PadState {
     uint32_t buttons; // moonlight-common-c's bits
