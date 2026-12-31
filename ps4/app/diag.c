@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "app.h"
@@ -60,15 +61,6 @@ int __wrap_getsockopt(int s, int level, int name, void *value, socklen_t *length
 int __real_poll(struct pollfd *, nfds_t, int);
 int __wrap_poll(struct pollfd *list, nfds_t count, int milliseconds) {
     CHECK(__real_poll(list, count, milliseconds), "poll", (long)count, milliseconds);
-}
-
-int __real_fcntl(int, int, ...);
-int __wrap_fcntl(int file, int command, ...) {
-    va_list arguments;
-    va_start(arguments, command);
-    long value = va_arg(arguments, long);
-    va_end(arguments);
-    CHECK(__real_fcntl(file, command, value), "fcntl", command, value);
 }
 
 int __real_open(const char *, int, ...);
@@ -124,4 +116,18 @@ void diagnose_network(const char *host) {
         }
         close(s);
     }
+
+    // A non-blocking receive must return at once; the time limit keeps a failure from hanging.
+    int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    struct timeval limit = {2, 0};
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+    struct sockaddr_in any = {.sin_len = sizeof any, .sin_family = AF_INET};
+    bind(s, (struct sockaddr *)&any, sizeof any);
+    int flags = fcntl(s, F_GETFL, 0);
+    STEP("udp non-blocking", fcntl(s, F_SETFL, flags | O_NONBLOCK));
+    time_t before = time(0);
+    char byte;
+    STEP("udp receive", recv(s, &byte, 1, 0));
+    STEP("udp receive seconds", (long)(time(0) - before));
+    close(s);
 }

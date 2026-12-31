@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <pthread.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/socket.h>
@@ -79,9 +80,71 @@ int __wrap_getaddrinfo(const char *host, const char *service, const struct addri
 // close-on-exec means nothing here; non-blocking mode is set by the engine separately.
 #define NEWER_SOCKET_FLAGS (0x10000000 | 0x20000000)
 
+// Which sockets were made non-blocking the console's way (see set_nonblocking).
+static uint8_t nonblocking[4096 / 8];
+
+static void remember(int file, int on) {
+    if (file < 0 || file >= 4096)
+        return;
+    if (on)
+        __atomic_fetch_or(&nonblocking[file / 8], 1 << (file % 8), __ATOMIC_RELAXED);
+    else
+        __atomic_fetch_and(&nonblocking[file / 8], ~(1 << (file % 8)), __ATOMIC_RELAXED);
+}
+
 int __real_socket(int, int, int);
 int __wrap_socket(int domain, int type, int protocol) {
-    return __real_socket(domain, type & ~NEWER_SOCKET_FLAGS, protocol);
+    int file = __real_socket(domain, type & ~NEWER_SOCKET_FLAGS, protocol);
+    remember(file, 0);
+    return file;
+}
+
+// A console refuses fcntl(F_SETFL, O_NONBLOCK) on a socket with "permission denied". Its own
+// socket option does the same.
+#define SO_NBIO 0x1200
+
+static int set_nonblocking(int file, int on) {
+    if (setsockopt(file, SOL_SOCKET, SO_NBIO, &on, sizeof on) != 0)
+        return -1;
+    remember(file, on);
+    return 0;
+}
+
+int __real_fcntl(int, int, ...);
+int __wrap_fcntl(int file, int command, ...) {
+    va_list arguments;
+    va_start(arguments, command);
+    long value = va_arg(arguments, long);
+    va_end(arguments);
+
+    int code = __real_fcntl(file, command, value);
+    if (command == F_GETFL && code >= 0 && file >= 0 && file < 4096 &&
+        (nonblocking[file / 8] & (1 << (file % 8))))
+        code |= O_NONBLOCK;
+    if (command == F_SETFL) {
+        // The option is what counts when fcntl is refused, and must follow it otherwise.
+        int saved = errno;
+        if (code < 0 && saved == EACCES)
+            return set_nonblocking(file, (value & O_NONBLOCK) != 0);
+        if (code == 0 && !(value & O_NONBLOCK) && file >= 0 && file < 4096 &&
+            (nonblocking[file / 8] & (1 << (file % 8))))
+            return set_nonblocking(file, 0);
+        errno = saved;
+    }
+    return code;
+}
+
+// Rust's own sockets use ioctl(FIONBIO) for the same thing.
+int __real_ioctl(int, unsigned long, ...);
+int __wrap_ioctl(int file, unsigned long request, ...) {
+    va_list arguments;
+    va_start(arguments, request);
+    void *value = va_arg(arguments, void *);
+    va_end(arguments);
+
+    if (request == 0x8004667eul /* FIONBIO */ && set_nonblocking(file, *(int *)value != 0) == 0)
+        return 0;
+    return __real_ioctl(file, request, value);
 }
 
 int __real_socketpair(int, int, int, int[2]);
