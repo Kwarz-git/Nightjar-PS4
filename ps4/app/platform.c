@@ -125,12 +125,17 @@ int __wrap_fcntl(int file, int command, ...) {
     va_end(arguments);
 
     int code = __real_fcntl(file, command, value);
-    // F_DUPFD_CLOEXEC is newer than the console's kernel; Rust copies sockets with it.
-    if (command == FREEBSD_F_DUPFD_CLOEXEC && code < 0 && errno == EINVAL) {
-        code = __real_fcntl(file, F_DUPFD, value);
+    // A console's fcntl does not copy a socket either way ("invalid argument"): use dup, or
+    // dup2 onto a number nothing else gets to.
+    if ((command == F_DUPFD || command == FREEBSD_F_DUPFD_CLOEXEC) && code < 0) {
+        static int spare = 800;
+        code = dup(file);
+        if (code < 0)
+            code = dup2(file, __atomic_fetch_add(&spare, 1, __ATOMIC_RELAXED));
         if (code >= 0 && file >= 0 && file < 4096)
             remember(code, nonblocking[file / 8] & (1 << (file % 8)));
-        report("fcntl F_DUPFD", file, value, code);
+        if (tracing || code < 0)
+            report("copy of socket", file, command, code);
         return code;
     }
     if (command == F_GETFL && code >= 0 && file >= 0 && file < 4096 &&

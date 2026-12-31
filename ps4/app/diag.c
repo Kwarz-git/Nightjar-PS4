@@ -215,5 +215,16 @@ void diagnose_network(const char *host) {
     char byte;
     STEP("udp receive", recv(s, &byte, 1, 0));
     STEP("udp receive seconds", (long)(time(0) - before));
+
+    // The engine copies its sockets.
+    int copy;
+    STEP("dup", copy = dup(s));
+    if (copy >= 0) {
+        STEP("receive on the copy", recv(copy, &byte, 1, 0));
+        close(copy);
+    }
+    STEP("dup2", copy = dup2(s, 700));
+    if (copy >= 0)
+        close(copy);
     close(s);
 }
