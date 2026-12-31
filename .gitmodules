@@ -1,0 +1,3 @@
+[submodule "nightjar"]
+	path = nightjar
+	url = https://github.com/RamazanKara/nightjar
