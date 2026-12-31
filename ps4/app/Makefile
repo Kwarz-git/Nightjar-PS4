@@ -14,8 +14,9 @@ DEPS   := ../deps
 
 CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -march=btver2 -O2 -Wall \
           -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -I../engine/include -I$(DEPS)/include
-LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib -L$(DEPS)/lib \
-           --wrap=getaddrinfo --wrap=socket --wrap=socketpair --wrap=_umtx_op
+LDFLAGS := -m elf_x86_64 -pie --script link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib -L$(DEPS)/lib \
+           --wrap=getaddrinfo --wrap=socket --wrap=socketpair --wrap=_umtx_op \
+           --wrap=stat --wrap=lstat --wrap=fstat
 # libkernel comes before the C library so that system calls are the console's own.
 LIBS := $(ENGINE) -lavcodec -lswscale -lavutil -lopus -lkernel -lc -lunwind -lclang_rt.builtins-x86_64 \
         -lSceNet -lSceVideoOut -lSceAudioOut -lScePad -lSceUserService -lSceSystemService
@@ -30,7 +31,7 @@ $(OUT)/%.o: %.c app.h ../engine/include/nightjar_ps4.h
 	@mkdir -p $(OUT)
 	clang $(CFLAGS) -c -o $@ $<
 
-$(OUT)/nightjar.elf: $(OBJS) $(ENGINE)
+$(OUT)/nightjar.elf: $(OBJS) $(ENGINE) link.x
 	ld.lld $(LDFLAGS) $(TOOLCHAIN)/lib/crt1.o $(OBJS) $(LIBS) -o $@
 
 # The package tools take paths relative to the folder they pack.

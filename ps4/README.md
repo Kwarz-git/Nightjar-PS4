@@ -1,8 +1,12 @@
 # Nightjar sur PS4
 
 Portage de [Nightjar](https://github.com/RamazanKara/nightjar) (client Moonlight) pour une
-**PS4 jailbreakée (GoldHEN)**. Première version : elle compile, mais **n'a encore jamais tourné
-sur une console**.
+**PS4 jailbreakée (GoldHEN)**. Première version d'essai : **pas encore testée sur une console**.
+
+Dans l'émulateur shadPS4 0.22.5, l'appli démarre, crée son identité et cherche le PC. shadPS4
+n'implémentant pas `poll()`, la suite n'y a été essayée qu'avec un contournement réservé au test :
+le PIN s'affiche et la demande d'appairage part (vers un faux PC). La vidéo, le son et la manette
+n'ont jamais été essayés.
 
 ## Utilisation
 

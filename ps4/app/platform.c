@@ -5,27 +5,42 @@
 // three disagree. The __wrap_ ones need -Wl,--wrap (see the Makefile).
 
 #include <errno.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/socket.h>
 #include <time.h>
+#include <unistd.h>
 
 int sysctl(const int *name, unsigned int length, void *old, size_t *old_length, const void *value, size_t value_length);
 int scePthreadRename(pthread_t thread, const char *name);
 
-// Random bytes from the kernel (CTL_KERN, KERN_ARND). The toolchain's getrandom() only fails.
+// Random bytes: from the kernel (CTL_KERN, KERN_ARND), or else from /dev/urandom, which is the
+// one the shadPS4 emulator has. The toolchain's getrandom() only fails.
 static int kernel_random(void *buffer, size_t length) {
     static const int name[2] = {1, 37};
     uint8_t *out = buffer;
+    int device = -1;
     while (length > 0) {
         size_t chunk = length > 256 ? 256 : length;
-        if (sysctl(name, 2, out, &chunk, 0, 0) != 0 || chunk == 0)
-            return -1;
+        size_t wanted = chunk;
+        if (device >= 0 || sysctl(name, 2, out, &chunk, 0, 0) != 0 || chunk != wanted) {
+            if (device < 0 && (device = open("/dev/urandom", O_RDONLY)) < 0)
+                return -1;
+            ssize_t count = read(device, out, wanted);
+            if (count <= 0) {
+                close(device);
+                return -1;
+            }
+            chunk = (size_t)count;
+        }
         out += chunk;
         length -= chunk;
     }
+    if (device >= 0)
+        close(device);
     return 0;
 }
 
@@ -101,4 +116,66 @@ int __wrap__umtx_op(void *object, int operation, unsigned long value, void *size
     if (left.tv_sec < 0)
         left.tv_sec = left.tv_nsec = 0;
     return __real__umtx_op(object, operation, value, 0, &left);
+}
+
+// struct stat. The console fills FreeBSD 9's; Rust reads FreeBSD 12's, with 64-bit device,
+// inode and link count.
+struct console_stat {
+    uint32_t dev, ino;
+    uint16_t mode, nlink;
+    uint32_t uid, gid, rdev;
+    struct timespec atime, mtime, ctime;
+    int64_t size, blocks;
+    uint32_t blksize, flags, gen;
+    int32_t spare;
+    struct timespec birthtime;
+};
+
+struct engine_stat {
+    uint64_t dev, ino, nlink;
+    uint16_t mode;
+    int16_t padding0;
+    uint32_t uid, gid;
+    int32_t padding1;
+    uint64_t rdev;
+    struct timespec atime, mtime, ctime, birthtime;
+    int64_t size, blocks;
+    int32_t blksize;
+    uint32_t flags;
+    uint64_t gen, spare[10];
+};
+
+_Static_assert(sizeof(struct console_stat) == 120, "FreeBSD 9 struct stat");
+_Static_assert(sizeof(struct engine_stat) == 224, "FreeBSD 12 struct stat");
+
+static int convert_stat(int code, const struct console_stat *from, struct engine_stat *to) {
+    if (code != 0)
+        return code;
+    *to = (struct engine_stat){
+        .dev = from->dev, .ino = from->ino, .nlink = from->nlink, .mode = from->mode,
+        .uid = from->uid, .gid = from->gid, .rdev = from->rdev, .atime = from->atime,
+        .mtime = from->mtime, .ctime = from->ctime, .birthtime = from->birthtime,
+        .size = from->size, .blocks = from->blocks, .blksize = (int32_t)from->blksize,
+        .flags = from->flags, .gen = from->gen,
+    };
+    return 0;
+}
+
+int __real_stat(const char *, struct console_stat *);
+int __real_lstat(const char *, struct console_stat *);
+int __real_fstat(int, struct console_stat *);
+
+int __wrap_stat(const char *path, struct engine_stat *result) {
+    struct console_stat console;
+    return convert_stat(__real_stat(path, &console), &console, result);
+}
+
+int __wrap_lstat(const char *path, struct engine_stat *result) {
+    struct console_stat console;
+    return convert_stat(__real_lstat(path, &console), &console, result);
+}
+
+int __wrap_fstat(int file, struct engine_stat *result) {
+    struct console_stat console;
+    return convert_stat(__real_fstat(file, &console), &console, result);
 }
