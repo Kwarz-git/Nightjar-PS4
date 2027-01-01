@@ -1,29 +1,30 @@
 # Nightjar sur PS4
 
 Portage de [Nightjar](https://github.com/RamazanKara/nightjar) (client Moonlight) pour une
-**PS4 jailbreakée (GoldHEN)**. Première version d'essai : **pas encore testée sur une console**.
+**PS4 jailbreakée (GoldHEN)**, avec un menu à la manette.
 
-Dans l'émulateur shadPS4 0.22.5, l'appli démarre, crée son identité et cherche le PC. shadPS4
-n'implémentant pas `poll()`, la suite n'y a été essayée qu'avec un contournement réservé au test :
-le PIN s'affiche et la demande d'appairage part (vers un faux PC). La vidéo, le son et la manette
-n'ont jamais été essayés.
+Le stream vers [Rubylight](https://github.com/RamazanKara/Rubylight) marche sur console (image).
+Le menu a été essayé dans l'émulateur shadPS4 contre Rubylight 8.3.0, avec des contournements
+réservés au test. La manette envoyée au PC et la fluidité restent à vérifier sur console.
 
 ## Utilisation
 
-1. Sur le PC : installer [Sunshine](https://github.com/LizardByte/Sunshine).
-2. Sur la PS4 : créer le fichier `/data/nightjar/host.txt` (par FTP) avec l'adresse IPv4 du PC.
-3. Installer le `.pkg` avec le Package Installer, puis lancer **Nightjar**.
-4. Au premier lancement, une notification affiche un PIN : le taper sur `https://<pc>:47990/pin`.
-5. Pour quitter : **OPTIONS + clic du pavé tactile**.
+1. Sur le PC : installer Rubylight, ou [Sunshine](https://github.com/LizardByte/Sunshine).
+2. Installer le `.pkg` avec le Package Installer, puis lancer **Nightjar**.
+3. Onglet **PC** : saisir l'adresse IP du PC.
+4. Au premier lancement, un PIN s'affiche : le taper dans la console web du PC
+   (`https://localhost:47990`).
+5. Onglet **Jeux** : Croix lance ou reprend, Carré ferme le jeu en cours.
+6. Pendant le stream, **OPTIONS + clic du pavé tactile** revient au menu.
 
-En cas de problème, le journal est dans `/data/nightjar/log.txt`.
+Les réglages (résolution, images par seconde, débit, écran streamé, son, manette…) sont dans
+l'onglet **Réglages**. Ils sont gardés dans `/data/nightjar/`, avec le journal `log.txt`.
 
-## Ce que fait cette version
+## Limites
 
-Diffuse « Desktop » en 1280×720, 60 i/s demandées, H.264 à 10 Mbit/s, son stéréo, une manette.
-
-Pas encore fait : interface et réglages de Nightjar, décodage vidéo matériel (le décodage se fait
-sur le processeur, les 60 i/s ne sont pas garanties), vibrations, clavier et souris, noms d'hôte.
+H.264 seulement, son stéréo, une manette. Le décodage se fait sur le processeur : les 60 i/s ne
+sont pas garanties, surtout en 1080p. Pas encore : jaquettes des jeux, recherche automatique du
+PC, décodage matériel, vibrations, clavier et souris.
 
 ## Organisation
 
@@ -31,8 +32,8 @@ sur le processeur, les 60 i/s ne sont pas garanties), vibrations, clavier et sou
 | --- | --- |
 | `../nightjar` | Nightjar d'origine (sous-module, non modifié) |
 | `engine` | Pont C vers le moteur Rust `nightjar-core` |
-| `app` | Écran, son, manette ; `platform.c` adapte le moteur au noyau de la PS4 |
-| `scripts` | Compilation de FFmpeg et Opus pour la PS4 |
+| `app` | Menu, écran, son, manette ; `platform.c` adapte le moteur au noyau de la PS4 |
+| `scripts` | Compilation de FFmpeg et Opus pour la PS4, dessin des polices et des logos |
 
 ## Compiler
 
@@ -57,4 +58,5 @@ Le paquet est dans `ps4/build/app/`.
 
 ## Licence
 
-GPL-3.0, comme Nightjar.
+GPL-3.0, comme Nightjar, dont vient le logo. Le texte du menu est dessiné avec la police
+[Inter](https://github.com/rsms/inter) (SIL Open Font License).

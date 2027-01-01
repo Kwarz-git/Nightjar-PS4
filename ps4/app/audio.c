@@ -21,6 +21,7 @@ int audio_open(int sample_rate, int channels, int streams, int coupled, const ui
     int code = 0;
     if (channels != 2 || samples_per_frame > MAX_PACKET_FRAMES)
         return -1;
+    audio_close();
     decoder = opus_multistream_decoder_create(sample_rate, channels, streams, coupled, mapping, &code);
     if (!decoder)
         return -1;
@@ -32,6 +33,8 @@ int audio_open(int sample_rate, int channels, int streams, int coupled, const ui
 }
 
 void audio_play(const uint8_t *data, size_t length) {
+    if (!decoder || port < 0)
+        return;
     int count = opus_multistream_decode(decoder, data, (opus_int32)length, decoded, packet_frames, 0);
     for (int i = 0; i < count; i++) {
         memcpy(chunk + held * 2, decoded + i * 2, 2 * sizeof(int16_t));
@@ -40,4 +43,13 @@ void audio_play(const uint8_t *data, size_t length) {
             held = 0;
         }
     }
+}
+
+void audio_close(void) {
+    if (port >= 0)
+        sceAudioOutClose(port);
+    port = -1;
+    if (decoder)
+        opus_multistream_decoder_destroy(decoder);
+    decoder = 0;
 }

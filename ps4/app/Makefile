@@ -4,7 +4,7 @@ TOOLS     := $(TOOLCHAIN)/bin/linux
 # PkgTool is a .NET program; this spares it the system's ICU library.
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 TITLE      := Nightjar
-VERSION    := 0.09
+VERSION    := 1.00
 TITLE_ID   := NJAR00001
 CONTENT_ID := IV0000-NJAR00001_00-NIGHTJARPS400000
 
@@ -26,9 +26,9 @@ LDFLAGS := -m elf_x86_64 -pie --script link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib 
 LIBS := $(ENGINE) -lavcodec -lswscale -lavutil -lopus -lkernel -lc -lunwind -lclang_rt.builtins-x86_64 \
         -lSceNet -lSceVideoOut -lSceAudioOut -lScePad -lSceUserService -lSceSystemService
 
-OBJS := $(patsubst %.c,$(OUT)/%.o,$(wildcard *.c))
+OBJS := $(patsubst %.c,$(OUT)/%.o,$(wildcard *.c)) $(OUT)/assets.o
 MODULES := sce_module/libc.prx sce_module/libSceFios2.prx
-FILES := eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/about/right.sprx $(MODULES)
+FILES := eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic1.png sce_sys/about/right.sprx $(MODULES)
 
 all: $(OUT)/$(CONTENT_ID).pkg
 
@@ -36,14 +36,18 @@ $(OUT)/%.o: %.c app.h ../engine/include/nightjar_ps4.h Makefile
 	@mkdir -p $(OUT)
 	clang $(CFLAGS) -c -o $@ $<
 
+$(OUT)/assets.o: assets.S assets/font.bin assets/logo_small.bin assets/logo_big.bin
+	@mkdir -p $(OUT)
+	clang $(CFLAGS) -c -o $@ $<
+
 $(OUT)/nightjar.elf: $(OBJS) $(ENGINE) link.x
 	ld.lld $(LDFLAGS) $(TOOLCHAIN)/lib/crt1.o $(OBJS) $(LIBS) -o $@
 
 # The package tools take paths relative to the folder they pack.
-$(OUT)/$(CONTENT_ID).pkg: $(OUT)/nightjar.elf icon0.png
+$(OUT)/$(CONTENT_ID).pkg: $(OUT)/nightjar.elf icon0.png pic1.png
 	rm -rf $(OUT)/pkg && mkdir -p $(OUT)/pkg/sce_sys/about $(OUT)/pkg/sce_module
 	$(TOOLS)/create-fself -in=$< -out=$(OUT)/nightjar.oelf --eboot $(OUT)/pkg/eboot.bin --paid 0x3800000000000011
-	cp icon0.png $(OUT)/pkg/sce_sys/
+	cp icon0.png pic1.png $(OUT)/pkg/sce_sys/
 	cp $(TOOLCHAIN)/samples/hello_world/sce_sys/about/right.sprx $(OUT)/pkg/sce_sys/about/
 	cp $(addprefix $(TOOLCHAIN)/samples/hello_world/,$(MODULES)) $(OUT)/pkg/sce_module/
 	cd $(OUT)/pkg && \

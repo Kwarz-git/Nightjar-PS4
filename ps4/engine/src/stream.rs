@@ -1,11 +1,13 @@
 //! Pairing, launch and the stream session.
 
 use std::ffi::{CString, c_int};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use nightjar_core::http::{ClientIdentity, HostClient, LaunchRequest, PairResult};
+use nightjar_core::http::{
+    App, AppControl, ClientIdentity, HostClient, HostDisplay, LaunchRequest, PairResult, ServerInfo,
+};
 use nightjar_core::sdp::{COLORSPACE_REC_601, StreamConfig, VIDEO_FORMAT_H264};
 use nightjar_core::session::{
     AudioRenderer, AudioSetup, DecodeStatus, HostInfo, Interrupt, Listener, Session, SessionConfig,
@@ -13,7 +15,7 @@ use nightjar_core::session::{
 };
 use nightjar_core::video::{Frame, FrameType};
 
-use crate::ffi::{Callbacks, Settings};
+use crate::ffi::{Callbacks, NjStreamConfig};
 
 const HTTP_PORT: u16 = 47989;
 
@@ -107,106 +109,164 @@ fn four_digit_pin() -> Result<String, String> {
     Ok(format!("{:04}", u32::from_le_bytes(random()?) % 10_000))
 }
 
-pub fn connect(settings: &Settings, callbacks: Callbacks) -> Result<Session, String> {
-    let dir = Path::new(&settings.data_dir);
-    let identity = Arc::new(identity(dir)?);
-    let pinned = dir.join(format!("server-{}.pem", settings.address));
-    let mut client = HostClient::new(&settings.address, HTTP_PORT, identity).map_err(text)?;
-    if let Ok(certificate) = std::fs::read_to_string(&pinned) {
-        client = client
-            .with_server_certificate_pem(&certificate)
-            .map_err(text)?;
-    }
+/// A paired PC and what it offered when it was reached.
+pub struct Host {
+    client: HostClient,
+    info: ServerInfo,
+    address: String,
+    pinned: PathBuf,
+    pub name: CString,
+    pub apps: Vec<(App, CString)>,
+}
 
-    callbacks.log("Looking for the PC");
-    let mut info = client
-        .server_info(true)
-        .map_err(|error| format!("serverinfo: {error} ({error:?})"))?;
-    (callbacks.found)(callbacks.user);
-    if !info.paired {
-        let pin = four_digit_pin()?;
-        let shown = CString::new(pin.as_str()).map_err(text)?;
-        (callbacks.pin)(callbacks.user, shown.as_ptr());
-        match client.pair(&info, &pin).map_err(text)? {
-            PairResult::Paired {
-                server_certificate_pem,
-            } => std::fs::write(&pinned, server_certificate_pem).map_err(text)?,
-            other => return Err(format!("Pairing failed: {other:?}")),
+impl Host {
+    pub fn open(address: &str, data_dir: &str, callbacks: Callbacks) -> Result<Self, String> {
+        let dir = Path::new(data_dir);
+        let identity = Arc::new(identity(dir)?);
+        let pinned = dir.join(format!("server-{address}.pem"));
+        let mut client = HostClient::new(address, HTTP_PORT, identity).map_err(text)?;
+        if let Ok(certificate) = std::fs::read_to_string(&pinned) {
+            client = client
+                .with_server_certificate_pem(&certificate)
+                .map_err(text)?;
         }
-        info = client.server_info(true).map_err(text)?;
+
+        let mut info = client.server_info(true).map_err(text)?;
+        if !info.paired {
+            let pin = four_digit_pin()?;
+            let shown = CString::new(pin.as_str()).map_err(text)?;
+            (callbacks.pin)(callbacks.user, shown.as_ptr());
+            match client.pair(&info, &pin).map_err(text)? {
+                PairResult::Paired {
+                    server_certificate_pem,
+                } => std::fs::write(&pinned, server_certificate_pem).map_err(text)?,
+                other => return Err(format!("Pairing failed: {other:?}")),
+            }
+            info = client.server_info(true).map_err(text)?;
+        }
+
+        let name = c_text(&info.hostname);
+        let apps = client
+            .app_list(&info.capabilities)
+            .map_err(text)?
+            .into_iter()
+            // Not the host's Resume, Terminate and monitor tiles: the menu has its own.
+            .filter(|app| app.control == AppControl::None)
+            .map(|app| {
+                let name = c_text(&app.name);
+                (app, name)
+            })
+            .collect();
+        Ok(Self {
+            client,
+            info,
+            address: address.to_string(),
+            pinned,
+            name,
+            apps,
+        })
     }
 
-    let apps = client.app_list(&info.capabilities).map_err(text)?;
-    let app = apps
-        .iter()
-        .find(|app| app.name.eq_ignore_ascii_case(&settings.app))
-        .ok_or_else(|| {
-            let names: Vec<&str> = apps.iter().map(|app| app.name.as_str()).collect();
-            format!(
-                "No app \"{}\" on the PC: {}",
-                settings.app,
-                names.join(", ")
-            )
-        })?;
-
-    let ri_key = random::<16>()?;
-    let ri_key_id = i32::from_be_bytes(random::<4>()?);
-    let request = LaunchRequest {
-        app_id: app.id,
-        app_uuid: app.uuid.clone(),
-        width: settings.width as u32,
-        height: settings.height as u32,
-        fps: settings.fps as u32,
-        ri_key,
-        ri_key_id,
-        gamepad_mask: 1,
-        playstation_mask: 1,
-        ..Default::default()
-    };
-    callbacks.log("Starting the app");
-    let launched = if info.current_game == 0 {
-        client.launch(&request, &info)
-    } else if info.current_game == app.id {
-        client.resume(&request, &info)
-    } else {
-        return Err("Another app is running on the PC; quit it first".into());
+    pub fn running(&self) -> Option<usize> {
+        let current = self.info.current_game;
+        self.apps
+            .iter()
+            .position(|(app, _)| current != 0 && app.id == current)
     }
-    .map_err(text)?
-    .ok_or("The PC did not start the app")?;
 
-    let mut stream = StreamConfig {
-        width: settings.width,
-        height: settings.height,
-        fps: settings.fps,
-        bitrate_kbps: settings.bitrate_kbps,
-        supported_video_formats: VIDEO_FORMAT_H264,
-        // The matrix the app's scaler converts with.
-        color_space: COLORSPACE_REC_601,
-        remote_input_aes_key: ri_key,
-        ..Default::default()
-    };
-    stream.remote_input_aes_iv[..4].copy_from_slice(&ri_key_id.to_be_bytes());
+    pub fn quit(&mut self) -> Result<(), String> {
+        if !self.client.cancel().map_err(text)? {
+            return Err("The PC did not close the app".into());
+        }
+        self.info.current_game = 0;
+        Ok(())
+    }
 
-    let host = HostInfo {
-        address: launched
-            .stream_address
-            .unwrap_or_else(|| settings.address.clone()),
-        app_version: info.app_version.clone().unwrap_or_default(),
-        rtsp_session_url: launched.rtsp_session_url,
-        server_codec_mode_support: info.trusted_codec_mode_support(),
-    };
-    let config = SessionConfig {
-        stream,
-        network_grace: Duration::from_secs(10),
-        ..Default::default()
-    };
-    Session::start(
-        &host,
-        config,
-        Box::new(Video(callbacks)),
-        Box::new(Audio(callbacks)),
-        Arc::new(Events(callbacks)),
-        &Interrupt::default(),
-    )
-    .map_err(text)
+    pub fn forget(&self) {
+        // The local pairing goes even when the PC cannot be told.
+        let _ = self.client.unpair();
+        let _ = std::fs::remove_file(&self.pinned);
+    }
+
+    pub fn start(
+        &mut self,
+        index: usize,
+        settings: &NjStreamConfig,
+        callbacks: Callbacks,
+    ) -> Result<Session, String> {
+        self.info = self.client.server_info(true).map_err(text)?;
+        let app = &self.apps.get(index).ok_or("No such app")?.0;
+        let ri_key = random::<16>()?;
+        let ri_key_id = i32::from_be_bytes(random::<4>()?);
+        let request = LaunchRequest {
+            app_id: app.id,
+            app_uuid: app.uuid.clone(),
+            width: settings.width as u32,
+            height: settings.height as u32,
+            fps: settings.fps as u32,
+            ri_key,
+            ri_key_id,
+            gamepad_mask: 1,
+            playstation_mask: u16::from(settings.controller == 2).into(),
+            play_local_audio: settings.host_audio != 0,
+            sops: settings.optimize != 0,
+            host_display: if settings.display == 1 {
+                HostDisplay::Physical
+            } else {
+                HostDisplay::HostDefault
+            },
+            virtual_display: settings.display == 2,
+            ..Default::default()
+        };
+        let launched = if self.info.current_game == 0 {
+            self.client.launch(&request, &self.info)
+        } else if self.info.current_game == app.id {
+            self.client.resume(&request, &self.info)
+        } else {
+            return Err("Another app is running on the PC; quit it first".into());
+        }
+        .map_err(text)?
+        .ok_or("The PC did not start the app")?;
+        self.info.current_game = app.id;
+
+        let mut stream = StreamConfig {
+            width: settings.width,
+            height: settings.height,
+            fps: settings.fps,
+            bitrate_kbps: settings.bitrate_kbps,
+            supported_video_formats: VIDEO_FORMAT_H264,
+            // The matrix the app's scaler converts with.
+            color_space: COLORSPACE_REC_601,
+            remote_input_aes_key: ri_key,
+            ..Default::default()
+        };
+        stream.remote_input_aes_iv[..4].copy_from_slice(&ri_key_id.to_be_bytes());
+
+        let host = HostInfo {
+            address: launched
+                .stream_address
+                .unwrap_or_else(|| self.address.clone()),
+            app_version: self.info.app_version.clone().unwrap_or_default(),
+            rtsp_session_url: launched.rtsp_session_url,
+            server_codec_mode_support: self.info.trusted_codec_mode_support(),
+        };
+        let config = SessionConfig {
+            stream,
+            network_grace: Duration::from_secs(10),
+            ..Default::default()
+        };
+        Session::start(
+            &host,
+            config,
+            Box::new(Video(callbacks)),
+            Box::new(Audio(callbacks)),
+            Arc::new(Events(callbacks)),
+            &Interrupt::default(),
+        )
+        .map_err(text)
+    }
+}
+
+fn c_text(text: &str) -> CString {
+    CString::new(text.replace('\0', "")).unwrap_or_default()
 }

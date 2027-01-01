@@ -167,7 +167,7 @@ int __real_socket(int, int, int);
 int __wrap_socket(int domain, int type, int protocol) {
     int file = __real_socket(domain, type & ~NEWER_SOCKET_FLAGS, protocol);
     remember(file, 0);
-    if (tracing || file < 0)
+    if (file < 0)
         report("socket", domain, type, file);
     return file;
 }
@@ -203,15 +203,13 @@ int __wrap_fcntl(int file, int command, ...) {
             remember(code, nonblocking[file / 8] & (1 << (file % 8)));
         if (code < 0)
             code = copy_fd(file);
-        if (tracing || code < 0)
+        if (code < 0)
             report("copy of socket", file, command, code);
         return code;
     }
     if (command == F_GETFL && code >= 0 && file >= 0 && file < 4096 &&
         (nonblocking[file / 8] & (1 << (file % 8))))
         code |= O_NONBLOCK;
-    if (tracing)
-        report("fcntl", command, value, code);
     if (command == F_SETFL) {
         // The option is what counts when fcntl is refused, and must follow it otherwise.
         int saved = errno;

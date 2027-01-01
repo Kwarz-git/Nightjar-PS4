@@ -15,9 +15,12 @@ int pad_open(void) {
     return pad < 0 ? pad : 0;
 }
 
-// 0..255 around 128 to the whole 16-bit range; up is positive on the PC.
+// 0..255 around 128 to the whole 16-bit range; up is positive on the PC. Small movements
+// around the middle count as none.
 static int16_t axis(uint8_t value, int flipped) {
     int scaled = ((int)value - 128) * 257;
+    if (scaled > -settings.deadzone * 327 && scaled < settings.deadzone * 327)
+        scaled = 0;
     if (flipped)
         scaled = -scaled;
     return scaled > 32767 ? 32767 : scaled < -32768 ? -32768 : scaled;
@@ -38,10 +41,14 @@ int pad_read(PadState *state) {
     OrbisPadData data;
     if (scePadReadState(pad, &data) != 0 || !data.connected)
         return -1;
+    state->raw = data.buttons;
     state->buttons = 0;
     for (size_t i = 0; i < sizeof buttons / sizeof buttons[0]; i++)
         if (data.buttons & buttons[i].ps4)
             state->buttons |= buttons[i].pc;
+    // Cross and circle (A and B on the PC) the other way round.
+    if (settings.swap_ab && !(state->buttons & 0x1000) != !(state->buttons & 0x2000))
+        state->buttons ^= 0x3000;
     state->left_trigger = data.analogButtons.l2;
     state->right_trigger = data.analogButtons.r2;
     state->left_x = axis(data.leftStick.x, 0);
