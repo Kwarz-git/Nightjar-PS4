@@ -29,7 +29,7 @@ enum { TAB_GAMES, TAB_PC, TAB_SETTINGS, TABS };
 static uint32_t picture[WIDTH * HEIGHT];
 static Canvas canvas = {picture, WIDTH, HEIGHT};
 static NjHost *host;
-static int tab, selected[TABS], editing, octets[4] = {192, 168, 1, 10}, octet, leaving;
+static int tab, selected[TABS], editing, octets[4], octet, leaving;
 static char message[256]; // what happened last, shown above the button hints
 static volatile int ended;
 
@@ -64,44 +64,44 @@ typedef struct Option {
     const char *const *labels;
 } Option;
 
-static const char *const yes_no[] = {"Non", "Oui"};
+static const char *const yes_no[] = {"No", "Yes"};
 static const char *const resolutions[] = {"540p", "720p", "1080p"};
-static const char *const rates[] = {"30 i/s", "60 i/s"};
+static const char *const rates[] = {"30 fps", "60 fps"};
 static const int rate_values[] = {30, 60};
 static const char *const bitrates[] = {"2 Mbit/s",  "4 Mbit/s",  "6 Mbit/s",  "8 Mbit/s",
                                        "10 Mbit/s", "15 Mbit/s", "20 Mbit/s", "30 Mbit/s",
                                        "40 Mbit/s", "50 Mbit/s"};
 static const int bitrate_values[] = {2, 4, 6, 8, 10, 15, 20, 30, 40, 50};
-static const char *const displays[] = {"Selon le PC", "Écran du PC", "Écran virtuel"};
+static const char *const displays[] = {"PC default", "PC screen", "Virtual screen"};
 static const char *const controllers[] = {"Xbox", "PlayStation"};
 static const int controller_values[] = {NJ_CONTROLLER_XBOX, NJ_CONTROLLER_PLAYSTATION};
 static const char *const deadzones[] = {"0 %", "5 %", "10 %", "15 %", "20 %", "25 %", "30 %"};
 static const int deadzone_values[] = {0, 5, 10, 15, 20, 25, 30};
 
 static const Option options[] = {
-    {"Image", "Résolution", "Baisse-la si l'image saccade : c'est le processeur de la PS4 qui décode.",
+    {"Video", "Resolution", "Lower it if the picture stutters: the PS4 decodes it on its processor.",
      &settings.resolution, 3, 0, resolutions},
-    {"Image", "Images par seconde", "30 demande deux fois moins de travail à la PS4.", &settings.fps, 2,
+    {"Video", "Frame rate", "30 is half the work for the PS4.", &settings.fps, 2,
      rate_values, rates},
-    {"Image", "Débit vidéo", "Plus haut : plus net, mais il faut un meilleur réseau.",
+    {"Video", "Video bitrate", "Higher is sharper, but needs a better network.",
      &settings.bitrate_mbps, 10, bitrate_values, bitrates},
-    {"Image", "Écran streamé", "Écran du PC ou virtuel : demande un PC sous Rubylight.",
+    {"Video", "Streamed screen", "Choosing the PC's or a virtual screen needs a Rubylight PC.",
      &settings.display, 3, 0, displays},
-    {"Image", "Statistiques à l'écran", "Images par seconde, temps de décodage et débit reçu.",
+    {"Video", "On-screen statistics", "Frame rate, decoding time and received bitrate.",
      &settings.stats, 2, 0, yes_no},
-    {"Son", "Garder le son sur le PC", "Le PC continue de jouer le son pendant le stream.",
+    {"Audio", "Keep sound on the PC", "The PC keeps playing the sound during the stream.",
      &settings.host_audio, 2, 0, yes_no},
-    {"Manette", "Vue par le PC comme", "Le type de manette virtuelle demandé au PC.",
+    {"Controller", "Seen by the PC as", "The kind of virtual controller asked of the PC.",
      &settings.controller, 2, controller_values, controllers},
-    {"Manette", "Inverser Croix et Rond", "Échange les boutons A et B du PC.", &settings.swap_ab, 2, 0,
+    {"Controller", "Swap Cross and Circle", "Swaps the PC's A and B buttons.", &settings.swap_ab, 2, 0,
      yes_no},
-    {"Manette", "Zone morte des sticks", "À augmenter si un personnage bouge tout seul.",
+    {"Controller", "Stick dead zone", "Raise it if a character moves on its own.",
      &settings.deadzone, 7, deadzone_values, deadzones},
-    {"Session", "Adapter les réglages du jeu", "Le PC peut changer la définition du jeu pour le stream.",
+    {"Session", "Optimize game settings", "Lets the PC change the game's resolution for the stream.",
      &settings.optimize, 2, 0, yes_no},
-    {"Session", "Fermer le jeu en quittant", "En sortant avec OPTIONS + pavé tactile.",
+    {"Session", "Quit the game on leaving", "When you leave with OPTIONS + touchpad.",
      &settings.quit_on_leave, 2, 0, yes_no},
-    {"Appli", "Se connecter au démarrage", "Rejoint ton PC dès l'ouverture de Nightjar.",
+    {"App", "Connect on startup", "Reaches your PC as soon as Nightjar opens.",
      &settings.autoconnect, 2, 0, yes_no},
 };
 #define OPTIONS_COUNT ((int)(sizeof options / sizeof options[0]))
@@ -138,7 +138,7 @@ static void centred(int y, int size, uint32_t color, const char *line) {
 }
 
 static void header(void) {
-    static const char *const names[TABS] = {"Jeux", "PC", "Réglages"};
+    static const char *const names[TABS] = {"Games", "PC", "Settings"};
     gfx_fill(&canvas, 0, 0, WIDTH, HEIGHT, NIGHT);
     gfx_image(&canvas, 48, 24, 48, logo_small);
     text(108, 30, TEXT_TITLE, LABEL, "Nightjar");
@@ -154,7 +154,7 @@ static void header(void) {
         text(x + 22, 33, TEXT_BODY, i == tab ? LABEL : SECONDARY, names[i]);
         x += width + 8;
     }
-    const char *name = host ? nj_host_name(host) : "Pas connecté";
+    const char *name = host ? nj_host_name(host) : "Not connected";
     int width = gfx_text_width(TEXT_SMALL, name);
     if (width > 280)
         width = 280;
@@ -178,11 +178,11 @@ static void draw_games(void) {
     int count = host ? nj_app_count(host) : 0;
     if (!count) {
         gfx_image(&canvas, (WIDTH - 192) / 2, 170, 192, logo_big);
-        centred(400, TEXT_TITLE, LABEL, host ? "Ce PC ne propose aucun jeu" : "Connecte-toi à ton PC");
+        centred(400, TEXT_TITLE, LABEL, host ? "This PC offers no games" : "Connect to your PC");
         centred(450, TEXT_BODY, SECONDARY,
-                settings.host[0] ? "Appuie sur Croix pour te connecter."
-                                 : "Appuie sur Croix pour saisir l'adresse de ton PC.");
-        footer("Croix : se connecter     L1 / R1 : changer d'onglet");
+                settings.host[0] ? "Press Cross to connect."
+                                 : "Press Cross to type your PC's address.");
+        footer("Cross: connect     L1 / R1: change tab");
         return;
     }
     int running = nj_app_running(host), cursor = selected[TAB_GAMES];
@@ -195,14 +195,14 @@ static void draw_games(void) {
         gfx_round(&canvas, x, y, TILE_WIDTH, TILE_HEIGHT, 12, i == cursor ? RAISED : SURFACE);
         if (i == running) {
             gfx_round(&canvas, x + 16, y + 20, 10, 10, 5, OK);
-            text(x + 34, y + 14, TEXT_SMALL, OK, "En cours");
+            text(x + 34, y + 14, TEXT_SMALL, OK, "Running");
         }
         gfx_text(&canvas, x + 16, y + TILE_HEIGHT - 48, TEXT_BODY, LABEL, nj_app_name(host, i),
                  TILE_WIDTH - 32);
     }
-    footer(running >= 0 ? "Croix : lancer ou reprendre     Carré : fermer le jeu     Triangle : actualiser"
-                          "     L1 / R1 : onglets"
-                        : "Croix : lancer     Triangle : actualiser     L1 / R1 : onglets");
+    footer(running >= 0 ? "Cross: start or resume     Square: quit the game     Triangle: refresh"
+                          "     L1 / R1: tabs"
+                        : "Cross: start     Triangle: refresh     L1 / R1: tabs");
 }
 
 static void row(int y, int active, const char *name, const char *value) {
@@ -217,13 +217,13 @@ static void row(int y, int active, const char *name, const char *value) {
 
 static void draw_pc(void) {
     int cursor = selected[TAB_PC];
-    text(248, 104, TEXT_HERO, LABEL, "Ton PC");
-    row(190, cursor == 0, "Adresse IP", settings.host[0] ? settings.host : "à saisir");
-    row(240, cursor == 1, host ? "Se reconnecter" : "Se connecter", 0);
-    row(290, cursor == 2, "Oublier ce PC (supprime l'appairage)", 0);
+    text(248, 104, TEXT_HERO, LABEL, "Your PC");
+    row(190, cursor == 0, "IP address", settings.host[0] ? settings.host : "not set");
+    row(240, cursor == 1, host ? "Reconnect" : "Connect", 0);
+    row(290, cursor == 2, "Forget this PC (removes the pairing)", 0);
     if (editing) {
         gfx_round(&canvas, 248, 356, 784, 180, 18, SURFACE);
-        text(272, 372, TEXT_BODY, SECONDARY, "Adresse de ton PC");
+        text(272, 372, TEXT_BODY, SECONDARY, "Your PC's address");
         for (int i = 0; i < 4; i++) {
             char digits[4];
             snprintf(digits, sizeof digits, "%d", octets[i]);
@@ -234,15 +234,15 @@ static void draw_pc(void) {
             if (i < 3)
                 text(x + 135, 424, TEXT_HERO, SECONDARY, ".");
         }
-        footer("Gauche / Droite : case     Haut / Bas : ±1     L1 / R1 : ±10     Croix : valider     "
-               "Rond : annuler");
+        footer("Left / Right: field     Up / Down: ±1     L1 / R1: ±10     Cross: confirm     "
+               "Circle: cancel");
         return;
     }
     text(248, 372, TEXT_SMALL, SECONDARY,
-         "L'adresse s'affiche sur le PC, dans la console web de Rubylight (en bas à gauche).");
+         "The address is shown on the PC, in the Rubylight web console (bottom left).");
     text(248, 400, TEXT_SMALL, SECONDARY,
-         "Au premier lancement, un code PIN s'affiche ici : tape-le sur le PC.");
-    footer("Croix : choisir     L1 / R1 : onglets");
+         "The first time, a PIN is shown here: type it on the PC.");
+    footer("Cross: select     L1 / R1: tabs");
 }
 
 static void draw_settings(void) {
@@ -254,7 +254,7 @@ static void draw_settings(void) {
     for (int i = first; i < first + visible; i++) {
         int y = 96 + (i - first) * 54;
         if (i == OPTIONS_COUNT) {
-            row(y, cursor == i, "Quitter Nightjar", 0);
+            row(y, cursor == i, "Quit Nightjar", 0);
             continue;
         }
         if (i == first || strcmp(options[i].section, options[i - 1].section))
@@ -265,7 +265,7 @@ static void draw_settings(void) {
     }
     if (cursor < OPTIONS_COUNT)
         gfx_text(&canvas, 248, 594, TEXT_SMALL, SECONDARY, options[cursor].help, 784);
-    footer("Gauche / Droite : changer     L1 / R1 : onglets     En jeu, OPTIONS + pavé tactile : revenir ici");
+    footer("Left / Right: change     L1 / R1: tabs     In a stream, OPTIONS + touchpad: back here");
 }
 
 static void draw(void) {
@@ -294,10 +294,10 @@ static void on_log(void *user, const char *line) { log_line(line); }
 
 static void on_pin(void *user, const char *pin) {
     char address[128];
-    snprintf(address, sizeof address, "Sur le PC, ouvre https://localhost:47990 puis « Pair a device ».");
+    snprintf(address, sizeof address, "On the PC, open https://localhost:47990 and choose 'Pair a device'.");
     gfx_fill(&canvas, 0, 0, WIDTH, HEIGHT, NIGHT);
     gfx_image(&canvas, (WIDTH - 192) / 2, 90, 192, logo_big);
-    centred(310, TEXT_BODY, SECONDARY, "Code PIN à taper sur ton PC");
+    centred(310, TEXT_BODY, SECONDARY, "Type this PIN on your PC");
     centred(360, TEXT_HERO, LABEL, pin);
     centred(460, TEXT_BODY, SECONDARY, address);
     present();
@@ -330,7 +330,7 @@ static void on_terminated(void *user, int error) {
     snprintf(line, sizeof line, "The stream ended (%d)", error);
     log_line(line);
     snprintf(message, sizeof message,
-             error ? "Le stream s'est coupé (erreur %d)." : "Le PC a terminé le stream.", error);
+             error ? "The stream was cut (error %d)." : "The PC ended the stream.", error);
     ended = 1;
 }
 
@@ -356,11 +356,11 @@ static void connect_to_pc(void) {
     char error[256] = "";
     disconnect();
     message[0] = 0;
-    busy("Connexion au PC…", settings.host);
+    busy("Connecting to the PC…", settings.host);
     host = nj_open(settings.host, DATA, &callbacks, error, sizeof error);
     if (!host) {
         log_line(error);
-        snprintf(message, sizeof message, "Connexion impossible : %s", error);
+        snprintf(message, sizeof message, "Could not connect: %s", error);
         return;
     }
     int running = nj_app_running(host);
@@ -391,12 +391,12 @@ static void play(int app) {
     char error[256] = "";
     message[0] = 0;
     ended = 0;
-    busy("Lancement…", nj_app_name(host, app));
+    busy("Starting…", nj_app_name(host, app));
     NjStream *stream = nj_start(host, app, &config, &callbacks, error, sizeof error);
     int left = 0;
     if (!stream) {
         log_line(error);
-        snprintf(message, sizeof message, "Le stream n'a pas démarré : %s", error);
+        snprintf(message, sizeof message, "The stream did not start: %s", error);
     }
     while (stream && !ended) {
         PadState state;
@@ -418,7 +418,7 @@ static void play(int app) {
     video_close();
     audio_close();
     if (left && settings.quit_on_leave && nj_quit(host, error, sizeof error) != 0)
-        snprintf(message, sizeof message, "Le jeu n'a pas pu être fermé : %s", error);
+        snprintf(message, sizeof message, "The game could not be closed: %s", error);
     // What runs on the PC has changed.
     char kept[sizeof message];
     memcpy(kept, message, sizeof kept);
@@ -484,11 +484,11 @@ static void press(uint32_t button) {
             connect_to_pc();
         } else if (button == ORBIS_PAD_BUTTON_SQUARE && host && nj_app_running(host) >= 0) {
             char error[256] = "";
-            busy("Fermeture du jeu…", nj_app_name(host, nj_app_running(host)));
+            busy("Quitting the game…", nj_app_name(host, nj_app_running(host)));
             if (nj_quit(host, error, sizeof error) != 0)
-                snprintf(message, sizeof message, "Le jeu n'a pas pu être fermé : %s", error);
+                snprintf(message, sizeof message, "The game could not be closed: %s", error);
             else
-                snprintf(message, sizeof message, "Jeu fermé sur le PC.");
+                snprintf(message, sizeof message, "The game was closed on the PC.");
         }
     } else if (tab == TAB_PC) {
         move(&selected[TAB_PC], vertical, 3);
@@ -507,7 +507,7 @@ static void press(uint32_t button) {
             snprintf(path, sizeof path, DATA "/server-%s.pem", settings.host);
             remove(path);
             disconnect();
-            snprintf(message, sizeof message, "PC oublié. Un nouveau PIN sera demandé.");
+            snprintf(message, sizeof message, "PC forgotten. A new PIN will be asked for.");
         }
     } else {
         int *cursor = &selected[TAB_SETTINGS];

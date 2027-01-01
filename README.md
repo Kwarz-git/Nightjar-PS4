@@ -1,3 +1,4 @@
 # Nightjar-PS4
 
-Le client Moonlight [Nightjar](https://github.com/RamazanKara/nightjar) sur PS4 jailbreakée. Voir [ps4/README.md](ps4/README.md).
+An unofficial port of the [Nightjar](https://github.com/RamazanKara/nightjar) Moonlight client to
+jailbroken PS4 consoles. See [ps4/README.md](ps4/README.md).

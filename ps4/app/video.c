@@ -61,7 +61,7 @@ static void update_panel(uint64_t now) {
     if (elapsed < 1000000 || !shown)
         return;
     char line[128];
-    snprintf(line, sizeof line, "%dx%d  %llu img/s  %llu ms/img  %.1f Mbit/s", picture->width,
+    snprintf(line, sizeof line, "%dx%d  %llu fps  %llu ms/frame  %.1f Mbit/s", picture->width,
              picture->height, (unsigned long long)(shown * 1000000ull / elapsed),
              (unsigned long long)(work_time / shown / 1000), bytes * 8.0 / elapsed);
     Canvas canvas = {panel_pixels, PANEL_WIDTH, PANEL_HEIGHT};

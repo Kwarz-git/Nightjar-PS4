@@ -1,62 +1,66 @@
-# Nightjar sur PS4
+# Nightjar for PS4
 
-Portage de [Nightjar](https://github.com/RamazanKara/nightjar) (client Moonlight) pour une
-**PS4 jailbreakée (GoldHEN)**, avec un menu à la manette.
+An unofficial port of [Nightjar](https://github.com/RamazanKara/nightjar), a Moonlight client, to
+**jailbroken PS4 consoles (GoldHEN)**, with a controller-driven menu. Stream your PC to your PS4
+from [Rubylight](https://github.com/RamazanKara/Rubylight) or
+[Sunshine](https://github.com/LizardByte/Sunshine).
 
-Le stream vers [Rubylight](https://github.com/RamazanKara/Rubylight) marche sur console (image).
-Le menu a été essayé dans l'émulateur shadPS4 contre Rubylight 8.3.0, avec des contournements
-réservés au test. La manette envoyée au PC et la fluidité restent à vérifier sur console.
+## Status
 
-## Utilisation
+Early. Streaming the picture from Rubylight (Linux) works on a real console. The menu has been
+tried in the shadPS4 emulator against Rubylight 8.3.0, with test-only workarounds. Controller input
+reaching the PC, smoothness and Sunshine have not been verified yet.
 
-1. Sur le PC : installer Rubylight, ou [Sunshine](https://github.com/LizardByte/Sunshine).
-2. Installer le `.pkg` avec le Package Installer, puis lancer **Nightjar**.
-3. Onglet **PC** : saisir l'adresse IP du PC.
-4. Au premier lancement, un PIN s'affiche : le taper dans la console web du PC
-   (`https://localhost:47990`).
-5. Onglet **Jeux** : Croix lance ou reprend, Carré ferme le jeu en cours.
-6. Pendant le stream, **OPTIONS + clic du pavé tactile** revient au menu.
+## Usage
 
-Les réglages (résolution, images par seconde, débit, écran streamé, son, manette…) sont dans
-l'onglet **Réglages**. Ils sont gardés dans `/data/nightjar/`, avec le journal `log.txt`.
+1. On the PC, install Rubylight or Sunshine.
+2. On the PS4, install the `.pkg` with the Package Installer and start **Nightjar**.
+3. **PC** tab: enter your PC's IP address.
+4. The first time, a PIN is shown: type it into the PC's web console (`https://localhost:47990`).
+5. **Games** tab: Cross starts or resumes, Square quits the running game.
+6. During a stream, **OPTIONS + touchpad click** returns to the menu.
 
-## Limites
+Resolution, frame rate, bitrate, streamed screen, sound, controller and more are on the
+**Settings** tab. They are kept in `/data/nightjar/`, next to the log, `log.txt`.
 
-H.264 seulement, son stéréo, une manette. Le décodage se fait sur le processeur : les 60 i/s ne
-sont pas garanties, surtout en 1080p. Pas encore : jaquettes des jeux, recherche automatique du
-PC, décodage matériel, vibrations, clavier et souris.
+## Limits
 
-## Organisation
+H.264 only, stereo sound, one controller. Video is decoded on the CPU, so 60 fps is not
+guaranteed, especially at 1080p. Not done yet: game cover art, automatic PC discovery, hardware
+decoding, rumble, keyboard and mouse.
 
-| Dossier | Contenu |
+## Layout
+
+| Folder | Contents |
 | --- | --- |
-| `../nightjar` | Nightjar d'origine (sous-module, non modifié) |
-| `engine` | Pont C vers le moteur Rust `nightjar-core` |
-| `app` | Menu, écran, son, manette ; `platform.c` adapte le moteur au noyau de la PS4 |
-| `scripts` | Compilation de FFmpeg et Opus pour la PS4, dessin des polices et des logos |
+| `../nightjar` | Upstream Nightjar (submodule, unmodified) |
+| `engine` | C bridge to the Rust engine `nightjar-core` |
+| `app` | Menu, screen, sound, controller; `platform.c` and `sockets.c` adapt the engine to the PS4 kernel |
+| `scripts` | Builds FFmpeg and Opus for the PS4; draws the font and logo files |
 
-## Compiler
+## Building
 
-Sous Linux, avec `git`, `make`, `clang`, `lld`, `llvm`, `nasm`, `cmake`, `ninja`, un Rust
-nightly avec `rust-src`, et
+On Linux, with `git`, `make`, `clang`, `lld`, `llvm`, `nasm`, `cmake`, `ninja`, a nightly Rust with
+`rust-src`, and
 [OpenOrbis v0.5.4](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/tag/v0.5.4).
-`PkgTool.Core` a en plus besoin de `libssl.so.1.1` (au besoin via `LD_LIBRARY_PATH`).
+`PkgTool.Core` also needs `libssl.so.1.1` (through `LD_LIBRARY_PATH` if need be).
 
 ```bash
 git submodule update --init nightjar
 ```
 
 ```bash
-export OO_PS4_TOOLCHAIN=/chemin/vers/OpenOrbis/PS4Toolchain
+export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain
 ```
 
 ```bash
 make -C ps4
 ```
 
-Le paquet est dans `ps4/build/app/`.
+The package is written to `ps4/build/app/`.
 
-## Licence
+## Credits and licence
 
-GPL-3.0, comme Nightjar, dont vient le logo. Le texte du menu est dessiné avec la police
-[Inter](https://github.com/rsms/inter) (SIL Open Font License).
+GPL-3.0, like Nightjar, whose engine and logo this port uses. The menu text is drawn with the
+[Inter](https://github.com/rsms/inter) font (SIL Open Font License). FFmpeg and Opus are built
+from their own sources under their own licences. Not affiliated with Sony or the Nightjar authors.

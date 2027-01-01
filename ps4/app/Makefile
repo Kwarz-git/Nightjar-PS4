@@ -4,7 +4,7 @@ TOOLS     := $(TOOLCHAIN)/bin/linux
 # PkgTool is a .NET program; this spares it the system's ICU library.
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 TITLE      := Nightjar
-VERSION    := 1.00
+VERSION    := 1.01
 TITLE_ID   := NJAR00001
 CONTENT_ID := IV0000-NJAR00001_00-NIGHTJARPS400000
 
