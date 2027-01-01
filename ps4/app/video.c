@@ -4,6 +4,7 @@
 #include <libswscale/swscale.h>
 #include <orbis/Sysmodule.h>
 #include <orbis/libkernel.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -13,7 +14,20 @@
 static AVCodecContext *codec;
 static AVFrame *picture;
 static AVPacket *packet;
-static struct SwsContext *scaler;
+// The colour conversion is split into horizontal bands, one a core.
+#define BANDS 4
+static struct Band {
+    struct SwsContext *scaler;
+    int top, rows; // in the picture
+    int out_rows;  // and on the screen
+} bands[BANDS];
+static pthread_mutex_t band_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t band_start = PTHREAD_COND_INITIALIZER, band_done = PTHREAD_COND_INITIALIZER;
+static unsigned band_round; // counts the pictures handed to the workers
+static int band_count, bands_left, workers = -1;
+static uint32_t *band_target;
+static uint64_t convert_time;
+static int converted;
 static uint8_t *scratch; // input with the padding the decoder reads past the end
 static size_t scratch_size;
 static int hardware; // the PS4's video decoder is the one open
@@ -113,8 +127,10 @@ void video_close(void) {
     avcodec_free_context(&codec);
     av_frame_free(&picture);
     av_packet_free(&packet);
-    sws_freeContext(scaler);
-    scaler = 0;
+    for (int i = 0; i < BANDS; i++) {
+        sws_freeContext(bands[i].scaler);
+        bands[i].scaler = 0;
+    }
 }
 
 static void update_panel(uint64_t now) {
@@ -135,16 +151,95 @@ static void update_panel(uint64_t now) {
     shown = 0;
 }
 
+static void convert_band(const struct Band *band) {
+    int width = screen_width();
+    const uint8_t *from[4] = {picture->data[0] + (size_t)band->top * picture->linesize[0],
+                              picture->data[1] + (size_t)(band->top / 2) * picture->linesize[1],
+                              picture->data[2] + (size_t)(band->top / 2) * picture->linesize[2]};
+    uint8_t *to[4] = {(uint8_t *)(band_target + (size_t)band->top * width)};
+    int strides[4] = {width * 4};
+    sws_scale(band->scaler, from, picture->linesize, 0, band->rows, to, strides);
+}
+
+static void *band_worker(void *argument) {
+    int index = (int)(intptr_t)argument;
+    unsigned seen = 0;
+    pthread_mutex_lock(&band_lock);
+    for (;;) {
+        while (band_round == seen)
+            pthread_cond_wait(&band_start, &band_lock);
+        seen = band_round;
+        if (index >= band_count)
+            continue;
+        pthread_mutex_unlock(&band_lock);
+        convert_band(&bands[index]);
+        pthread_mutex_lock(&band_lock);
+        if (--bands_left == 0)
+            pthread_cond_signal(&band_done);
+    }
+    return 0;
+}
+
+static void start_workers(void) {
+    workers = 0;
+    while (workers < BANDS - 1) {
+        pthread_t thread;
+        if (pthread_create(&thread, 0, band_worker, (void *)(intptr_t)(workers + 1)) != 0)
+            break;
+        pthread_detach(thread);
+        workers++;
+    }
+}
+
+// Converts the picture into the screen's next buffer; 0 if it cannot.
+static int convert(uint32_t *frame) {
+    if (workers < 0)
+        start_workers();
+    // A picture that has to be resized too is converted in one piece: bands would show their edges.
+    int resized = picture->width != screen_width() || picture->height != screen_height();
+    int count = resized || picture->format != AV_PIX_FMT_YUV420P ? 1 : workers + 1;
+    int step = (picture->height / count) & ~1;
+    for (int i = 0; i < count; i++) {
+        struct Band *band = &bands[i];
+        band->top = i * step;
+        band->rows = i == count - 1 ? picture->height - band->top : step;
+        band->out_rows = count == 1 ? screen_height() : band->rows;
+        band->scaler = sws_getCachedContext(band->scaler, picture->width, band->rows, picture->format,
+                                            screen_width(), band->out_rows, AV_PIX_FMT_BGRA,
+                                            SWS_POINT, 0, 0, 0);
+        if (!band->scaler)
+            return 0;
+    }
+    band_target = frame;
+    pthread_mutex_lock(&band_lock);
+    band_count = count;
+    bands_left = count - 1;
+    band_round++;
+    pthread_cond_broadcast(&band_start);
+    pthread_mutex_unlock(&band_lock);
+    convert_band(&bands[0]);
+    pthread_mutex_lock(&band_lock);
+    while (bands_left)
+        pthread_cond_wait(&band_done, &band_lock);
+    pthread_mutex_unlock(&band_lock);
+    return count;
+}
+
 static void show(void) {
-    scaler = sws_getCachedContext(scaler, picture->width, picture->height, picture->format,
-                                  screen_width(), screen_height(), AV_PIX_FMT_BGRA, SWS_POINT, 0, 0, 0);
-    if (!scaler)
-        return;
     uint32_t *frame = screen_back();
-    uint8_t *planes[4] = {(uint8_t *)frame};
-    int strides[4] = {screen_width() * 4};
-    sws_scale(scaler, (const uint8_t *const *)picture->data, picture->linesize, 0, picture->height,
-              planes, strides);
+    uint64_t begun = sceKernelGetProcessTime();
+    int used = convert(frame);
+    if (!used)
+        return;
+    convert_time += sceKernelGetProcessTime() - begun;
+    if (++converted == 600) {
+        char line[96];
+        snprintf(line, sizeof line, "Colour conversion on %d core(s): %llu us a picture", used,
+                 (unsigned long long)(convert_time / converted));
+        log_line(line);
+        convert_time = 0;
+        converted = 0;
+    }
     if (settings.stats)
         for (int row = 0; row < PANEL_HEIGHT; row++)
             memcpy(frame + (size_t)(row + 16) * screen_width() + 16, panel_pixels + row * PANEL_WIDTH,
