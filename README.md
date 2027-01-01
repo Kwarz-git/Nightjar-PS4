@@ -1,4 +1,70 @@
-# Nightjar-PS4
+# Nightjar for PS4
 
-An unofficial port of the [Nightjar](https://github.com/RamazanKara/nightjar) Moonlight client to
-jailbroken PS4 consoles. See [ps4/README.md](ps4/README.md).
+![The Games and Settings pages](docs/menu.jpg)
+
+*The menu, captured in the shadPS4 emulator.*
+
+An unofficial port of [Nightjar](https://github.com/RamazanKara/nightjar), a Moonlight client, to
+**jailbroken PS4 consoles (GoldHEN)**, with a controller-driven menu. Stream your PC to your PS4
+from [Rubylight](https://github.com/RamazanKara/Rubylight) or
+[Sunshine](https://github.com/LizardByte/Sunshine).
+
+## Status
+
+Early. Streaming the picture from Rubylight (Linux) works on a real console. The menu has been
+tried in the shadPS4 emulator against Rubylight 8.3.0, with test-only workarounds. Controller input
+reaching the PC, smoothness and Sunshine have not been verified yet.
+
+## Usage
+
+1. On the PC, install Rubylight or Sunshine.
+2. On the PS4, install the `.pkg` with the Package Installer and start **Nightjar**.
+3. **PC** tab: enter your PC's IP address.
+4. The first time, a PIN is shown: type it into the PC's web console (`https://localhost:47990`).
+5. **Games** tab: Cross starts or resumes, Square quits the running game.
+6. During a stream, **OPTIONS + touchpad click** returns to the menu.
+
+Resolution, frame rate, bitrate, streamed screen, sound, controller and more are on the
+**Settings** tab. They are kept in `/data/nightjar/`, next to the log, `log.txt`.
+
+## Limits
+
+H.264 only, stereo sound, one controller. Video is decoded on the CPU, so 60 fps is not
+guaranteed, especially at 1080p. Not done yet: game cover art, automatic PC discovery, hardware
+decoding, rumble, keyboard and mouse.
+
+## Layout
+
+| Folder | Contents |
+| --- | --- |
+| `nightjar` | Upstream Nightjar (submodule, unmodified) |
+| `ps4/engine` | C bridge to the Rust engine `nightjar-core` |
+| `ps4/app` | Menu, screen, sound, controller; `platform.c` and `sockets.c` adapt the engine to the PS4 kernel |
+| `ps4/scripts` | Builds FFmpeg and Opus for the PS4; draws the font and logo files |
+
+## Building
+
+On Linux, with `git`, `make`, `clang`, `lld`, `llvm`, `nasm`, `cmake`, `ninja`, a nightly Rust with
+`rust-src`, and
+[OpenOrbis v0.5.4](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/tag/v0.5.4).
+`PkgTool.Core` also needs `libssl.so.1.1` (through `LD_LIBRARY_PATH` if need be).
+
+```bash
+git submodule update --init nightjar
+```
+
+```bash
+export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain
+```
+
+```bash
+make -C ps4
+```
+
+The package is written to `ps4/build/app/`.
+
+## Credits and licence
+
+GPL-3.0, like Nightjar, whose engine and logo this port uses. The menu text is drawn with the
+[Inter](https://github.com/rsms/inter) font (SIL Open Font License). FFmpeg and Opus are built
+from their own sources under their own licences. Not affiliated with Sony or the Nightjar authors.
