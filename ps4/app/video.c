@@ -21,16 +21,6 @@ static int stream_width, stream_height;
 static int missed; // packets in a row the hardware gave no picture for
 static int unproven; // VIDEO_MARKER is there: the hardware has not given a picture yet
 
-// "Hardware test" runs each of these in turn for a few seconds, then ends on the processor.
-static const struct {
-    int onion, depth;
-} trials[] = {{0, 1}, {1, 1}, {1, 4}};
-#define TRIALS (int)(sizeof trials / sizeof trials[0])
-#define TRIAL_TIME 8000000 // microseconds
-static int trial;          // the one running, from 1; 0 outside the test
-static uint64_t trial_begun, trial_work;
-static int trial_pictures;
-
 // Pictures may go missing this often before the decoder is judged not to work.
 #define MISSED_KEY_FRAME 3
 #define MISSED_GIVE_UP 60
@@ -76,8 +66,7 @@ static int open_decoder(int use_hardware) {
         // The decoder is sized when it opens. A depth of 1 holds no picture back.
         codec->width = codec->coded_width = stream_width;
         codec->height = codec->coded_height = stream_height;
-        av_opt_set_int(codec->priv_data, "pipeline_depth", trial ? trials[trial - 1].depth : 1, 0);
-        av_opt_set_int(codec->priv_data, "fb_onion", trial ? trials[trial - 1].onion : 0, 0);
+        av_opt_set_int(codec->priv_data, "pipeline_depth", 1, 0);
     } else {
         // Slice threads add no delay; frame threads would hold pictures back.
         codec->thread_count = 6;
@@ -94,36 +83,6 @@ static int open_decoder(int use_hardware) {
     missed = 0;
     log_line(hardware ? "Video decoder: the PS4's hardware" : "Video decoder: the processor");
     return 0;
-}
-
-// Opens the next trial's decoder, or the processor's after the last one.
-static void next_trial(void) {
-    while (trial < TRIALS) {
-        trial++;
-        trial_begun = sceKernelGetProcessTime();
-        trial_work = 0;
-        trial_pictures = 0;
-        char line[96];
-        snprintf(line, sizeof line, "Hardware test %d of %d: %s memory, depth %d", trial, TRIALS,
-                 trials[trial - 1].onion ? "ONION" : "GARLIC", trials[trial - 1].depth);
-        log_line(line);
-        if (open_decoder(1) == 0)
-            return;
-        log_line("This one does not open");
-    }
-    trial = 0;
-    log_line("Hardware test done");
-    open_decoder(0);
-}
-
-static void end_trial(void) {
-    char line[96];
-    uint64_t elapsed = sceKernelGetProcessTime() - trial_begun;
-    snprintf(line, sizeof line, "Hardware test %d: %d pictures a second, %d ms a picture", trial,
-             (int)(trial_pictures * 1000000ull / (elapsed ? elapsed : 1)),
-             (int)(trial_pictures ? trial_work / trial_pictures / 1000 : 0));
-    log_line(line);
-    next_trial();
 }
 
 int video_open(int width, int height) {
@@ -144,11 +103,6 @@ int video_open(int width, int height) {
     shown = 0;
     gfx_fill(&(Canvas){panel_pixels, PANEL_WIDTH, PANEL_HEIGHT}, 0, 0, PANEL_WIDTH, PANEL_HEIGHT,
              RGB(11, 10, 14));
-    trial = 0;
-    if (settings.hw_decode == 2) {
-        next_trial();
-        return codec ? 0 : -1;
-    }
     if (settings.hw_decode && open_decoder(1) == 0)
         return 0;
     return open_decoder(0);
@@ -171,7 +125,7 @@ static void update_panel(uint64_t now) {
         return;
     char line[128];
     snprintf(line, sizeof line, "%dx%d %s  %llu fps  %llu ms/frame  %.1f Mbit/s", picture->width,
-             picture->height, hardware ? (trial == 1 ? "HW test 1" : trial == 2 ? "HW test 2" : trial ? "HW test 3" : "HW") : "CPU", (unsigned long long)(shown * 1000000ull / elapsed),
+             picture->height, hardware ? "HW" : "CPU", (unsigned long long)(shown * 1000000ull / elapsed),
              (unsigned long long)(work_time / shown / 1000), bytes * 8.0 / elapsed);
     Canvas canvas = {panel_pixels, PANEL_WIDTH, PANEL_HEIGHT};
     gfx_fill(&canvas, 0, 0, PANEL_WIDTH, PANEL_HEIGHT, RGB(11, 10, 14));
@@ -201,10 +155,6 @@ static void show(void) {
 int video_decode(const uint8_t *data, size_t length) {
     if (!codec)
         return -1;
-    if (trial && sceKernelGetProcessTime() - trial_begun >= TRIAL_TIME) {
-        end_trial();
-        return -1; // the next decoder starts from a key frame
-    }
     if (length + AV_INPUT_BUFFER_PADDING_SIZE > scratch_size) {
         av_free(scratch);
         scratch_size = length * 2 + AV_INPUT_BUFFER_PADDING_SIZE;
@@ -228,26 +178,15 @@ int video_decode(const uint8_t *data, size_t length) {
         shown++;
         uint64_t now = sceKernelGetProcessTime();
         work_time += now - begun;
-        trial_work += now - begun;
-        trial_pictures++;
         begun = now;
         update_panel(now);
-    }
-    if (!hardware) {
-        if (!trial)
-            trial_over();
     }
     if (!hardware)
         return sent < 0 ? -1 : 0;
     if (pictures) {
         missed = 0;
-        if (!trial) // the test stays on guard to its end
-            trial_over();
+        trial_over();
         return 0;
-    }
-    if (trial && missed >= MISSED_GIVE_UP) {
-        end_trial();
-        return -1;
     }
     if (++missed >= MISSED_GIVE_UP) {
         log_line("The hardware decoder gives no picture: using the processor");

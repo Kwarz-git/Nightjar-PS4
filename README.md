@@ -29,10 +29,10 @@ Resolution, frame rate, bitrate, streamed screen, sound, controller and more are
 
 ## Limits
 
-H.264 only, stereo sound, one controller. Video is decoded on the processor, which reached 60 fps at
-1080p on a console with a desktop on screen; games with much motion have not been measured. The
-PS4's video decoder (**Video decoder: Hardware**) is experimental and still much slower. Not done
-yet: game cover art, automatic PC discovery, rumble, keyboard and mouse.
+H.264 only, stereo sound, one controller. Video is decoded by the PS4's video decoder (**Video
+decoder** in the settings; **Processor** is the fallback): 1080p reached 59 fps on a console with a
+desktop on screen; games have not been measured. Not done yet: game cover art, automatic PC
+discovery, rumble, keyboard and mouse.
 
 ## Layout
 

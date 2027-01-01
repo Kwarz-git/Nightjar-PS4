@@ -1,5 +1,5 @@
 diff --git a/libavcodec/videodec2dec.c b/libavcodec/videodec2dec.c
-index b2bf26c..ebadec0 100644
+index b2bf26c..514276f 100644
 --- a/libavcodec/videodec2dec.c
 +++ b/libavcodec/videodec2dec.c
 @@ -30,6 +30,7 @@
@@ -203,11 +203,11 @@ index b2bf26c..ebadec0 100644
 -        }
 +    s->decode_us += decoded - begun;
 +    s->copy_us += av_gettime_relative() - decoded;
-+    if (++s->timed == 30) {
++    if (++s->timed == 600) {
 +        av_log(avctx, AV_LOG_WARNING,
 +               "videodec2: %s depth %d: decode %d us, copy %d us a picture\n",
 +               s->fb_onion ? "ONION" : "GARLIC", s->pipeline_depth,
-+               (int)(s->decode_us / 30), (int)(s->copy_us / 30));
++               (int)(s->decode_us / 600), (int)(s->copy_us / 600));
 +        s->decode_us = s->copy_us = 0;
 +        s->timed = 0;
      }
@@ -218,7 +218,7 @@ index b2bf26c..ebadec0 100644
      { "pipeline_depth", "Videodec2 decode pipeline depth (1-4)", OFFSET(pipeline_depth),
        AV_OPT_TYPE_INT, { .i64 = 2 }, 1, ORBIS_VIDEODEC2_MAX_PIPELINE_DEPTH, VD2VD },
 +    { "fb_onion", "Write the pictures to cached memory", OFFSET(fb_onion),
-+      AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 1, VD2VD },
++      AV_OPT_TYPE_INT, { .i64 = 1 }, 0, 1, VD2VD },
      { "thread_prio", "Vdec CPU worker thread priority", OFFSET(thread_prio),
        AV_OPT_TYPE_INT, { .i64 = ORBIS_VIDEODEC2_THREAD_PRIO_DEFAULT }, 16, 4095, VD2VD },
      { NULL }
