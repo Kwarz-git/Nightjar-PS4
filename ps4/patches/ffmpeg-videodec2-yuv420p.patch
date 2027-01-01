@@ -1,0 +1,101 @@
+diff --git a/libavcodec/videodec2dec.c b/libavcodec/videodec2dec.c
+index b2bf26c..21c0cb6 100644
+--- a/libavcodec/videodec2dec.c
++++ b/libavcodec/videodec2dec.c
+@@ -30,6 +30,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+  */
+ 
++#include <smmintrin.h>
+ #include <stdint.h>
+ #include <string.h>
+ 
+@@ -523,7 +524,7 @@ static av_cold int videodec2_init_decoder(AVCodecContext *avctx)
+         return AVERROR(EINVAL);
+     }
+ 
+-    avctx->pix_fmt = AV_PIX_FMT_NV12;
++    avctx->pix_fmt = AV_PIX_FMT_YUV420P;
+     avctx->hwaccel = NULL;
+ 
+     if (avctx->coded_width <= 0 || avctx->coded_height <= 0) {
+@@ -713,6 +714,50 @@ static int videodec2_au_reserve(Videodec2DecodeContext *s, int idx, size_t need)
+  * Decode.
+  * ---------------------------------------------------------------------- */
+ 
++/* The framebuffers are write-combined (GARLIC) memory: ordinary reads from it
++ * are uncached and far too slow, so read it with streaming loads. Rows start
++ * on a 16-byte boundary. */
++__attribute__((target("sse4.1")))
++static void vd2_copy_luma(uint8_t *dst, const uint8_t *src, int width)
++{
++    int x = 0;
++
++    for (; x + 64 <= width; x += 64) {
++        __m128i a = _mm_stream_load_si128((__m128i *)(src + x));
++        __m128i b = _mm_stream_load_si128((__m128i *)(src + x + 16));
++        __m128i c = _mm_stream_load_si128((__m128i *)(src + x + 32));
++        __m128i d = _mm_stream_load_si128((__m128i *)(src + x + 48));
++        _mm_storeu_si128((__m128i *)(dst + x), a);
++        _mm_storeu_si128((__m128i *)(dst + x + 16), b);
++        _mm_storeu_si128((__m128i *)(dst + x + 32), c);
++        _mm_storeu_si128((__m128i *)(dst + x + 48), d);
++    }
++    if (x < width)
++        memcpy(dst + x, src + x, width - x);
++}
++
++/* NV12's interleaved chroma row into the two planes of YUV420P; width counts
++ * the samples of one plane. */
++__attribute__((target("sse4.1")))
++static void vd2_split_chroma(uint8_t *u, uint8_t *v, const uint8_t *src, int width)
++{
++    const __m128i low = _mm_set1_epi16(0x00ff);
++    int x = 0;
++
++    for (; x + 16 <= width; x += 16) {
++        __m128i a = _mm_stream_load_si128((__m128i *)(src + 2 * x));
++        __m128i b = _mm_stream_load_si128((__m128i *)(src + 2 * x + 16));
++        _mm_storeu_si128((__m128i *)(u + x),
++                         _mm_packus_epi16(_mm_and_si128(a, low), _mm_and_si128(b, low)));
++        _mm_storeu_si128((__m128i *)(v + x),
++                         _mm_packus_epi16(_mm_srli_epi16(a, 8), _mm_srli_epi16(b, 8)));
++    }
++    for (; x < width; x++) {
++        u[x] = src[2 * x];
++        v[x] = src[2 * x + 1];
++    }
++}
++
+ static int videodec2_decode(AVCodecContext *avctx, AVFrame *frame,
+                             int *got_frame, AVPacket *pkt)
+ {
+@@ -826,21 +871,15 @@ static int videodec2_decode(AVCodecContext *avctx, AVFrame *frame,
+ 
+     {
+         const uint8_t *src = (const uint8_t *)out.frameBuffer;
+-        int copy_w = FFMIN(disp_w, frame->linesize[0]);
++        const uint8_t *uv = src + (size_t)pitch * h;
+ 
+         for (int y = 0; y < disp_h; y++)
+-            memcpy(frame->data[0] + (size_t)y * frame->linesize[0],
+-                   src + (size_t)y * pitch, copy_w);
+-
+-        {
+-            const uint8_t *uv = src + (size_t)pitch * h;
+-            int uv_w = FFMIN(disp_w, frame->linesize[1]);
+-            int uv_h = (disp_h + 1) / 2;
+-
+-            for (int y = 0; y < uv_h; y++)
+-                memcpy(frame->data[1] + (size_t)y * frame->linesize[1],
+-                       uv + (size_t)y * pitch, uv_w);
+-        }
++            vd2_copy_luma(frame->data[0] + (size_t)y * frame->linesize[0],
++                          src + (size_t)y * pitch, disp_w);
++        for (int y = 0; y < (disp_h + 1) / 2; y++)
++            vd2_split_chroma(frame->data[1] + (size_t)y * frame->linesize[1],
++                             frame->data[2] + (size_t)y * frame->linesize[2],
++                             uv + (size_t)y * pitch, (disp_w + 1) / 2);
+     }
+ 
+     frame->pts     = pkt->pts;

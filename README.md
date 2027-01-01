@@ -29,9 +29,10 @@ Resolution, frame rate, bitrate, streamed screen, sound, controller and more are
 
 ## Limits
 
-H.264 only, stereo sound, one controller. Video is decoded on the CPU, so 60 fps is not
-guaranteed, especially at 1080p. Not done yet: game cover art, automatic PC discovery, hardware
-decoding, rumble, keyboard and mouse.
+H.264 only, stereo sound, one controller. Video is decoded by the PS4's video decoder
+(**Video decoder** in the settings; **Processor** is the fallback). The hardware decoder has only
+run in the emulator so far, and 60 fps is not guaranteed, especially at 1080p. Not done yet: game
+cover art, automatic PC discovery, rumble, keyboard and mouse.
 
 ## Layout
 
@@ -66,5 +67,7 @@ The package is written to `ps4/build/app/`.
 ## Credits and licence
 
 GPL-3.0, like Nightjar, whose engine and logo this port uses. The menu text is drawn with the
-[Inter](https://github.com/rsms/inter) font (SIL Open Font License). FFmpeg and Opus are built
+[Inter](https://github.com/rsms/inter) font (SIL Open Font License). The hardware decoder is a patch to FFmpeg from
+[switchfin](https://github.com/dragonflylee/switchfin), following the Moonlight-ps4 project; see
+[ps4/patches](ps4/patches/README.md). FFmpeg and Opus are built
 from their own sources under their own licences. Not affiliated with Sony or the Nightjar authors.

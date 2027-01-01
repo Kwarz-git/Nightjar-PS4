@@ -22,6 +22,7 @@ typedef struct Settings {
     int host_audio, display, optimize;
     int controller, swap_ab, deadzone;
     int stats, quit_on_leave, autoconnect;
+    int hw_decode; // use the PS4's video decoder
 } Settings;
 extern Settings settings;
 void settings_load(void);

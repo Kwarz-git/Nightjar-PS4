@@ -8,7 +8,8 @@
 #define DATA "/data/nightjar"
 
 Settings settings = {.resolution = RES_720, .fps = 60, .bitrate_mbps = 10, .optimize = 1,
-                     .controller = 2, .deadzone = 5, .autoconnect = 1};
+                     .controller = 2, .deadzone = 5, .autoconnect = 1,
+                     .hw_decode = 1};
 
 static const struct {
     const char *name;
@@ -26,6 +27,7 @@ static const struct {
     {"stats", &settings.stats, 0, 1},
     {"quit_on_leave", &settings.quit_on_leave, 0, 1},
     {"autoconnect", &settings.autoconnect, 0, 1},
+    {"hw_decode", &settings.hw_decode, 0, 1},
 };
 #define COUNT (sizeof numbers / sizeof numbers[0])
 
