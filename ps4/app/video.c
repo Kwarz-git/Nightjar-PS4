@@ -2,9 +2,11 @@
 #include <libavcodec/avcodec.h>
 #include <libavutil/opt.h>
 #include <libswscale/swscale.h>
+#include <orbis/Sysmodule.h>
 #include <orbis/libkernel.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "app.h"
 
@@ -17,6 +19,7 @@ static size_t scratch_size;
 static int hardware; // the PS4's video decoder is the one open
 static int stream_width, stream_height;
 static int missed; // packets in a row the hardware gave no picture for
+static int unproven; // VIDEO_MARKER is there: the hardware has not given a picture yet
 
 // Pictures may go missing this often before the decoder is judged not to work.
 #define MISSED_KEY_FRAME 3
@@ -39,6 +42,14 @@ static void on_ffmpeg_log(void *context, int level, const char *format, va_list 
     log_line(line);
 }
 
+// The hardware decoder is on trial until it shows a picture: a crash meanwhile leaves VIDEO_MARKER,
+// and the next start uses the processor.
+static void trial_over(void) {
+    if (unproven)
+        unlink(VIDEO_MARKER);
+    unproven = 0;
+}
+
 static int open_decoder(int use_hardware) {
     const AVCodec *h264 = use_hardware ? avcodec_find_decoder_by_name("h264_videodec2")
                                        : avcodec_find_decoder(AV_CODEC_ID_H264);
@@ -47,6 +58,11 @@ static int open_decoder(int use_hardware) {
     if (!codec)
         return -1;
     if (use_hardware) {
+        FILE *marker = fopen(VIDEO_MARKER, "w");
+        if (marker)
+            fclose(marker);
+        unproven = 1;
+        sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VDECCORE);
         // The decoder is sized when it opens. A depth of 1 holds no picture back.
         codec->width = codec->coded_width = stream_width;
         codec->height = codec->coded_height = stream_height;
@@ -60,6 +76,7 @@ static int open_decoder(int use_hardware) {
     }
     if (avcodec_open2(codec, h264, 0) != 0) {
         avcodec_free_context(&codec);
+        trial_over();
         return -1;
     }
     hardware = use_hardware;
@@ -92,6 +109,7 @@ int video_open(int width, int height) {
 }
 
 void video_close(void) {
+    trial_over(); // the stream ended without a crash
     avcodec_free_context(&codec);
     av_frame_free(&picture);
     av_packet_free(&packet);
@@ -167,6 +185,7 @@ int video_decode(const uint8_t *data, size_t length) {
         return sent < 0 ? -1 : 0;
     if (pictures) {
         missed = 0;
+        trial_over();
         return 0;
     }
     if (++missed >= MISSED_GIVE_UP) {

@@ -13,13 +13,13 @@ cd "$work"
 [ -d opus ] || git clone -q --depth 1 -b v1.5.2 https://github.com/xiph/opus opus
 
 # Start from clean sources, so the changes below apply on every run.
-git -C ffmpeg checkout -q . && git -C ffmpeg clean -qfd
+git -C ffmpeg reset -q --hard && git -C ffmpeg clean -qfd
 
 # FFmpeg 7.1.1 leaves a file h2645_sei.c needs out of an H.264-only build.
 sed -i 's/^\(OBJS-$(CONFIG_H264_SEI) .*h264_sei.o h2645_sei.o\)$/\1 aom_film_grain.o/' ffmpeg/libavcodec/Makefile
 
 # The PS4's hardware H.264 decoder (libSceVideodec2), then our changes to it. See patches/README.md.
-for patch in ffmpeg-videodec2 ffmpeg-videodec2-yuv420p; do
+for patch in ffmpeg-videodec2 ffmpeg-videodec2-ps4; do
     git -C ffmpeg apply "$ps4/patches/$patch.patch"
 done
 

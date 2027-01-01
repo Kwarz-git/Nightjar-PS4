@@ -50,6 +50,8 @@ void screen_flip(void);
 int screen_width(void);
 int screen_height(void);
 
+#define VIDEO_MARKER "/data/nightjar/hw-decoder-starting"
+
 // Each returns 0 on success.
 int video_open(int width, int height);
 int video_decode(const uint8_t *data, size_t length); // decodes and shows one H.264 frame

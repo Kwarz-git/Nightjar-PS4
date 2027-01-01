@@ -584,6 +584,14 @@ int main(void) {
     rename(DATA "/log.txt", DATA "/log-previous.txt");
     log_line("Nightjar " VERSION);
     settings_load();
+    FILE *marker = fopen(VIDEO_MARKER, "r"); // access() is not to be trusted here
+    if (marker) {
+        fclose(marker);
+        remove(VIDEO_MARKER);
+        settings.hw_decode = 0;
+        settings_save();
+        notify("Nightjar: the hardware video decoder crashed. Using the processor.");
+    }
     // Opened at the size the streams will need, so that it does not have to change later.
     int large = settings.resolution == RES_1080;
     if (pad_open() != 0 ||
