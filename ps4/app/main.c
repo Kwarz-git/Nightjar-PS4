@@ -72,7 +72,7 @@ static const char *const bitrates[] = {"2 Mbit/s",  "4 Mbit/s",  "6 Mbit/s",  "8
                                        "10 Mbit/s", "15 Mbit/s", "20 Mbit/s", "30 Mbit/s",
                                        "40 Mbit/s", "50 Mbit/s"};
 static const int bitrate_values[] = {2, 4, 6, 8, 10, 15, 20, 30, 40, 50};
-static const char *const decoders[] = {"Processor", "Hardware"};
+static const char *const decoders[] = {"Processor", "Hardware", "Hardware test"};
 static const char *const displays[] = {"PC default", "PC screen", "Virtual screen"};
 static const char *const controllers[] = {"Xbox", "PlayStation"};
 static const int controller_values[] = {NJ_CONTROLLER_XBOX, NJ_CONTROLLER_PLAYSTATION};
@@ -86,8 +86,8 @@ static const Option options[] = {
      rate_values, rates},
     {"Video", "Video bitrate", "Higher is sharper, but needs a better network.",
      &settings.bitrate_mbps, 10, bitrate_values, bitrates},
-    {"Video", "Video decoder", "Choose Processor if the picture is broken or Nightjar crashes.",
-     &settings.hw_decode, 2, 0, decoders},
+    {"Video", "Video decoder", "Processor is the one to use. Hardware is still slow; the test measures why.",
+     &settings.hw_decode, 3, 0, decoders},
     {"Video", "Streamed screen", "Choosing the PC's or a virtual screen needs a Rubylight PC.",
      &settings.display, 3, 0, displays},
     {"Video", "On-screen statistics", "Frame rate, decoding time and received bitrate.",
