@@ -25,7 +25,7 @@ reaching the PC, smoothness and Sunshine have not been verified yet.
 6. During a stream, **OPTIONS + touchpad click** returns to the menu.
 
 Resolution, frame rate, bitrate, streamed screen, sound, controller and more are on the
-**Settings** tab. They are kept in `/data/nightjar/`, next to the log, `log.txt`.
+**Settings** tab. They are kept in `/data/nightjar/`, next to the log, `log.txt` (the run before: `log-previous.txt`).
 
 ## Limits
 

@@ -70,7 +70,9 @@ static int open_decoder(int use_hardware) {
 
 int video_open(int width, int height) {
     int large = height > 720;
-    if (screen_set(large ? 1920 : 1280, large ? 1080 : 720) != 0)
+    // The screen only ever grows (1080p chosen since Nightjar started). A PS4 that refuses the change
+    // still shows the stream, scaled down.
+    if (large && screen_width() < 1920 && screen_set(1920, 1080) != 0 && screen_set(1280, 720) != 0)
         return -1;
     video_close();
     av_log_set_callback(on_ffmpeg_log);

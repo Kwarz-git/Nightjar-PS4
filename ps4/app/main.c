@@ -125,10 +125,34 @@ static void option_step(const Option *option, int step) {
 
 // ---- Drawing ----
 
+// The menu is drawn at 720p. The screen keeps its size once opened, so on a 1080p screen the menu
+// is enlarged: two pixels become three, the middle one mixed.
+static uint32_t mix(uint32_t a, uint32_t b) {
+    return (a & b) + (((a ^ b) & 0xfefefefeu) >> 1);
+}
+
 static void present(void) {
-    if (screen_set(WIDTH, HEIGHT) != 0)
-        return;
-    memcpy(screen_back(), picture, sizeof picture);
+    if (screen_width() == WIDTH) {
+        memcpy(screen_back(), picture, sizeof picture);
+    } else {
+        static uint32_t line[3][1920];
+        uint32_t *out = screen_back();
+        for (int y = 0; y < HEIGHT; y += 2) {
+            for (int row = 0; row < 2; row++) {
+                const uint32_t *in = picture + (y + row) * WIDTH;
+                uint32_t *to = line[row * 2];
+                for (int x = 0; x < WIDTH; x += 2, to += 3) {
+                    to[0] = in[x];
+                    to[1] = mix(in[x], in[x + 1]);
+                    to[2] = in[x + 1];
+                }
+            }
+            for (int x = 0; x < 1920; x++)
+                line[1][x] = mix(line[0][x], line[2][x]);
+            memcpy(out, line, sizeof line);
+            out += 3 * 1920;
+        }
+    }
     screen_flip();
 }
 
@@ -555,10 +579,15 @@ static void menu(void) {
 
 int main(void) {
     mkdir(DATA, 0777);
-    remove(DATA "/log.txt");
+    // The last run's log survives one restart.
+    remove(DATA "/log-previous.txt");
+    rename(DATA "/log.txt", DATA "/log-previous.txt");
     log_line("Nightjar " VERSION);
     settings_load();
-    if (pad_open() != 0 || screen_set(WIDTH, HEIGHT) != 0) {
+    // Opened at the size the streams will need, so that it does not have to change later.
+    int large = settings.resolution == RES_1080;
+    if (pad_open() != 0 ||
+        (screen_set(large ? 1920 : WIDTH, large ? 1080 : HEIGHT) != 0 && screen_set(WIDTH, HEIGHT) != 0)) {
         notify("Nightjar: the screen or the controller did not start");
     } else {
         sceSystemServiceHideSplashScreen();
