@@ -8,7 +8,7 @@
 #define DATA "/data/nightjar"
 
 Settings settings = {.resolution = RES_720, .fps = 60, .bitrate_mbps = 10, .optimize = 1,
-                     .controller = 2, .deadzone = 5, .autoconnect = 1,
+                     .controller = 1, .deadzone = 5, .autoconnect = 1,
                      .hw_decode = 1};
 
 static const struct {

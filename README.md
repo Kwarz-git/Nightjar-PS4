@@ -11,9 +11,10 @@ from [Rubylight](https://github.com/RamazanKara/Rubylight) or
 
 ## Status
 
-Early. Streaming the picture from Rubylight (Linux) works on a real console. The menu has been
-tried in the shadPS4 emulator against Rubylight 8.3.0, with test-only workarounds. Controller input
-reaching the PC, smoothness and Sunshine have not been verified yet.
+Early, and tried on one console with Rubylight on Linux. Streaming at 1080p works with the PS4's
+video decoder (about 12 ms a picture), and the controller reaches the PC as an Xbox controller. The
+PlayStation controller mode did not work there; it probably needs the `uhid` module on the PC.
+Demanding games and Sunshine have not been measured or tried.
 
 ## Usage
 
@@ -30,9 +31,8 @@ Resolution, frame rate, bitrate, streamed screen, sound, controller and more are
 ## Limits
 
 H.264 only, stereo sound, one controller. Video is decoded by the PS4's video decoder (**Video
-decoder** in the settings; **Processor** is the fallback): 1080p reached 59 fps on a console with a
-desktop on screen; games have not been measured. Not done yet: game cover art, automatic PC
-discovery, rumble, keyboard and mouse.
+decoder** in the settings; **Processor** is the fallback). Use a network cable if the picture skips.
+Not done yet: frame pacing, game cover art, automatic PC discovery, rumble, keyboard and mouse.
 
 ## Layout
 
